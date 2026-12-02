@@ -70,7 +70,8 @@ public class DeskManagerService
         CalibrateDesktopGrid();
         EnsureDefaults();
 
-        bool migrated = false;
+        bool reconciled = ReconcileMonitorBindings();
+        bool migrated = reconciled;
         if (!State.SystemArea.MigratedShortcutDirectionDefaultV2)
         {
             State.SystemArea.ShortcutDirection = "Left to Right";
@@ -183,17 +184,33 @@ public class DeskManagerService
     public MonitorInfo GetTargetMonitor()
     {
         var monitors = DesktopInterop.GetMonitors();
+        if (!string.IsNullOrWhiteSpace(State.TargetMonitorStableId))
+        {
+            var stableMatch = monitors.FirstOrDefault(m =>
+                string.Equals(m.StableId, State.TargetMonitorStableId, StringComparison.OrdinalIgnoreCase));
+            if (stableMatch != null)
+            {
+                State.TargetMonitorDeviceName = stableMatch.DeviceName;
+                return stableMatch;
+            }
+        }
         if (!string.IsNullOrWhiteSpace(State.TargetMonitorDeviceName))
         {
             var matched = monitors.FirstOrDefault(m =>
                 string.Equals(m.DeviceName, State.TargetMonitorDeviceName, StringComparison.OrdinalIgnoreCase));
-            if (matched != null) return matched;
+            if (matched != null && string.IsNullOrWhiteSpace(State.TargetMonitorStableId))
+            {
+                State.TargetMonitorStableId = matched.StableId;
+                return matched;
+            }
         }
-        return monitors.FirstOrDefault(m => m.IsPrimary)
+        var fallback = monitors.FirstOrDefault(m => m.IsPrimary)
                ?? monitors.FirstOrDefault()
                ?? new MonitorInfo
                {
                    DeviceName = @"\\.\DISPLAY1",
+                   StableId = "Primary||1920x1080",
+                   PositionSlot = "Main",
                    FriendlyName = "Monitor 1: Main (1920×1080) [Primary]",
                    X = 0,
                    Y = 0,
@@ -204,6 +221,109 @@ public class DeskManagerService
                    IsPrimary = true,
                    IsConnected = true
                };
+        if (monitors.Count > 0)
+        {
+            State.TargetMonitorDeviceName = fallback.DeviceName;
+            State.TargetMonitorStableId = fallback.StableId;
+        }
+        return fallback;
+    }
+
+    public static void StampAreaMonitorIdentity(CustomAreaConfig area, MonitorInfo mon)
+    {
+        area.MonitorDeviceName = mon.DeviceName;
+        area.MonitorStableId = mon.StableId;
+        area.MonitorHardwareModel = mon.HardwareModel;
+        area.MonitorWidth = mon.Width;
+        area.MonitorHeight = mon.Height;
+        area.MonitorIsPrimary = mon.IsPrimary;
+        area.MonitorFriendlyName = mon.FriendlyName;
+    }
+
+    public bool ReconcileMonitorBindings(List<MonitorInfo>? connectedMonitors = null)
+    {
+        connectedMonitors ??= DesktopInterop.GetMonitors();
+        if (connectedMonitors.Count == 0) return false;
+
+        bool changed = false;
+
+        // Reconcile active CustomAreas
+        foreach (var area in State.CustomAreas)
+        {
+            string prevDev = area.MonitorDeviceName;
+            string prevStable = area.MonitorStableId;
+            if (ResolveMonitorForArea(area, connectedMonitors) != null)
+            {
+                if (!string.Equals(prevDev, area.MonitorDeviceName, StringComparison.OrdinalIgnoreCase) ||
+                    !string.Equals(prevStable, area.MonitorStableId, StringComparison.OrdinalIgnoreCase))
+                {
+                    changed = true;
+                }
+            }
+        }
+
+        // Reconcile Profiles
+        foreach (var prof in State.Profiles)
+        {
+            foreach (var area in prof.CustomAreas)
+            {
+                string prevDev = area.MonitorDeviceName;
+                string prevStable = area.MonitorStableId;
+                if (ResolveMonitorForArea(area, connectedMonitors) != null)
+                {
+                    if (!string.Equals(prevDev, area.MonitorDeviceName, StringComparison.OrdinalIgnoreCase) ||
+                        !string.Equals(prevStable, area.MonitorStableId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        changed = true;
+                    }
+                }
+            }
+        }
+
+        // Reconcile Saved Layouts & drop any corrupted Active Organized Layout whose boxes had swapped DISPLAYn
+        var corruptedActiveLayouts = new List<IconLayout>();
+        foreach (var layout in State.Layouts)
+        {
+            bool layoutHadSwappedDisplay = false;
+            foreach (var area in layout.SavedAreas)
+            {
+                string prevDev = area.MonitorDeviceName;
+                if (ResolveMonitorForArea(area, connectedMonitors) != null &&
+                    !string.IsNullOrWhiteSpace(prevDev) &&
+                    !string.Equals(prevDev, area.MonitorDeviceName, StringComparison.OrdinalIgnoreCase))
+                {
+                    layoutHadSwappedDisplay = true;
+                    changed = true;
+                }
+            }
+            if (layoutHadSwappedDisplay &&
+                string.Equals(layout.Name, "Active Organized Layout", StringComparison.OrdinalIgnoreCase))
+            {
+                corruptedActiveLayouts.Add(layout);
+            }
+        }
+        foreach (var bad in corruptedActiveLayouts)
+        {
+            State.Layouts.Remove(bad);
+            changed = true;
+        }
+
+        // Prune duplicate MonitorCaches keyed under stale \\.\DISPLAYn when the same physical monitor is currently connected
+        var connectedDevs = connectedMonitors.Select(m => m.DeviceName).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var staleCacheKeys = State.MonitorCaches
+            .Where(kvp => !connectedDevs.Contains(kvp.Key) &&
+                          connectedMonitors.Any(m =>
+                              (!string.IsNullOrWhiteSpace(kvp.Value.StableId) && string.Equals(kvp.Value.StableId, m.StableId, StringComparison.OrdinalIgnoreCase)) ||
+                              (kvp.Value.IsPrimary && m.IsPrimary && kvp.Value.Width == m.Width && kvp.Value.Height == m.Height)))
+            .Select(kvp => kvp.Key)
+            .ToList();
+        foreach (var k in staleCacheKeys)
+        {
+            State.MonitorCaches.Remove(k);
+            changed = true;
+        }
+
+        return changed;
     }
 
     public MonitorInfo? ResolveMonitorForArea(CustomAreaConfig area, List<MonitorInfo>? connectedMonitors = null)
@@ -211,23 +331,111 @@ public class DeskManagerService
         connectedMonitors ??= DesktopInterop.GetMonitors();
         if (connectedMonitors.Count == 0) return null;
 
-        if (string.IsNullOrWhiteSpace(area.MonitorDeviceName))
+        int requiredCols = Math.Max(1, area.GridCol + area.GridWidthCols);
+
+        // 1. Unassigned legacy area -> bind to Primary Monitor
+        if (string.IsNullOrWhiteSpace(area.MonitorDeviceName) && string.IsNullOrWhiteSpace(area.MonitorStableId))
         {
             var primary = connectedMonitors.FirstOrDefault(m => m.IsPrimary) ?? connectedMonitors[0];
-            area.MonitorDeviceName = primary.DeviceName;
-            area.MonitorFriendlyName = primary.FriendlyName;
+            StampAreaMonitorIdentity(area, primary);
             return primary;
         }
 
-        var match = connectedMonitors.FirstOrDefault(m =>
-            string.Equals(m.DeviceName, area.MonitorDeviceName, StringComparison.OrdinalIgnoreCase));
-        if (match != null)
+        // 2. Match by MonitorStableId (immune to Windows \\.\DISPLAYn renumbering across reboots/docking)
+        if (!string.IsNullOrWhiteSpace(area.MonitorStableId))
         {
-            area.MonitorFriendlyName = match.FriendlyName;
-            return match;
+            var exactStable = connectedMonitors.FirstOrDefault(m =>
+                string.Equals(m.StableId, area.MonitorStableId, StringComparison.OrdinalIgnoreCase));
+            if (exactStable != null)
+            {
+                StampAreaMonitorIdentity(area, exactStable);
+                return exactStable;
+            }
+
+            // Same primary monitor or hardware model at a slightly changed resolution/DPI
+            if (area.MonitorIsPrimary)
+            {
+                var priMatch = connectedMonitors.FirstOrDefault(m =>
+                    m.IsPrimary &&
+                    (string.IsNullOrWhiteSpace(area.MonitorHardwareModel) ||
+                     string.Equals(m.HardwareModel, area.MonitorHardwareModel, StringComparison.OrdinalIgnoreCase)));
+                if (priMatch != null && GetMonitorGridDimensions(priMatch).Cols >= requiredCols)
+                {
+                    StampAreaMonitorIdentity(area, priMatch);
+                    return priMatch;
+                }
+            }
+
+            // Monitor is genuinely unplugged/offline: preserve its identity & friendly name!
+            return null;
         }
 
-        // The monitor assigned to this area is currently disconnected / offline
+        // 3. Legacy migration (no MonitorStableId recorded yet): guard against Windows \\.\DISPLAYn swaps!
+        if (!string.IsNullOrWhiteSpace(area.MonitorFriendlyName))
+        {
+            // Exact friendly name match
+            var friendlyExact = connectedMonitors.FirstOrDefault(m =>
+                string.Equals(m.FriendlyName, area.MonitorFriendlyName, StringComparison.OrdinalIgnoreCase));
+            if (friendlyExact != null && GetMonitorGridDimensions(friendlyExact).Cols >= requiredCols)
+            {
+                StampAreaMonitorIdentity(area, friendlyExact);
+                return friendlyExact;
+            }
+
+            // Friendly name explicitly marked [Primary]
+            if (area.MonitorFriendlyName.Contains("[Primary]", StringComparison.OrdinalIgnoreCase))
+            {
+                var pri = connectedMonitors.FirstOrDefault(m => m.IsPrimary);
+                if (pri != null && GetMonitorGridDimensions(pri).Cols >= requiredCols)
+                {
+                    StampAreaMonitorIdentity(area, pri);
+                    return pri;
+                }
+            }
+
+            // Match hardware model in friendly name (when unique & fits grid columns)
+            var modelCandidates = connectedMonitors
+                .Where(m => !string.IsNullOrWhiteSpace(m.HardwareModel) &&
+                            area.MonitorFriendlyName.Contains(m.HardwareModel, StringComparison.OrdinalIgnoreCase) &&
+                            GetMonitorGridDimensions(m).Cols >= requiredCols)
+                .ToList();
+            if (modelCandidates.Count == 1)
+            {
+                StampAreaMonitorIdentity(area, modelCandidates[0]);
+                return modelCandidates[0];
+            }
+        }
+
+        var devMatch = connectedMonitors.FirstOrDefault(m =>
+            string.Equals(m.DeviceName, area.MonitorDeviceName, StringComparison.OrdinalIgnoreCase));
+
+        if (devMatch != null)
+        {
+            var (devCols, _) = GetMonitorGridDimensions(devMatch);
+            if (requiredCols <= devCols)
+            {
+                StampAreaMonitorIdentity(area, devMatch);
+                return devMatch;
+            }
+
+            // GridCol + GridWidthCols exceeds devMatch's column count -> Windows swapped \\.\DISPLAYn onto a smaller monitor!
+            // Heal onto the connected monitor (preferring Primary) whose grid fits this box.
+            var fittingMon = connectedMonitors
+                .OrderByDescending(m => m.IsPrimary)
+                .ThenBy(m => Math.Abs(GetMonitorGridDimensions(m).Cols - requiredCols))
+                .FirstOrDefault(m => GetMonitorGridDimensions(m).Cols >= requiredCols);
+
+            if (fittingMon != null)
+            {
+                StampAreaMonitorIdentity(area, fittingMon);
+                return fittingMon;
+            }
+
+            StampAreaMonitorIdentity(area, devMatch);
+            return devMatch;
+        }
+
+        // Monitor is currently disconnected / offline
         return null;
     }
 
@@ -341,23 +549,10 @@ public class DeskManagerService
             ResetToDefaultReDeskAreas(saveImmediately: false);
         }
 
-        // Bind any legacy CustomAreas that lack a MonitorDeviceName to the Primary Monitor
+        // Bind any legacy CustomAreas that lack a MonitorDeviceName/StableId via ResolveMonitorForArea
         foreach (var area in State.CustomAreas)
         {
-            if (string.IsNullOrWhiteSpace(area.MonitorDeviceName))
-            {
-                area.MonitorDeviceName = primaryMon.DeviceName;
-                area.MonitorFriendlyName = primaryMon.FriendlyName;
-            }
-            else
-            {
-                var matched = connectedMonitors.FirstOrDefault(m =>
-                    string.Equals(m.DeviceName, area.MonitorDeviceName, StringComparison.OrdinalIgnoreCase));
-                if (matched != null)
-                {
-                    area.MonitorFriendlyName = matched.FriendlyName;
-                }
-            }
+            ResolveMonitorForArea(area, connectedMonitors);
 
             if (string.IsNullOrWhiteSpace(area.VirtualDesktopId))
             {
@@ -463,8 +658,8 @@ public class DeskManagerService
                 GridRow = 0,
                 GridWidthCols = areaWidthCols,
                 GridHeightRows = rowsPerBox,
-                GrayHex = "#8C929C",
-                BorderHex = "#C0C6D0",
+                GrayHex = "Transparent",
+                BorderHex = "#E2E8F0",
                 Opacity = 0.52,
                 CornerRadius = 10,
                 LabelAlignment = "Bottom-Right",
@@ -480,8 +675,8 @@ public class DeskManagerService
                 GridRow = Math.Min(rows - 1, rowsPerBox),
                 GridWidthCols = areaWidthCols,
                 GridHeightRows = rowsPerBox,
-                GrayHex = "#8C929C",
-                BorderHex = "#C0C6D0",
+                GrayHex = "Transparent",
+                BorderHex = "#E2E8F0",
                 Opacity = 0.52,
                 CornerRadius = 10,
                 LabelAlignment = "Bottom-Right",
@@ -497,8 +692,8 @@ public class DeskManagerService
                 GridRow = Math.Min(rows - 1, rowsPerBox * 2),
                 GridWidthCols = areaWidthCols,
                 GridHeightRows = rowsPerBox,
-                GrayHex = "#8C929C",
-                BorderHex = "#C0C6D0",
+                GrayHex = "Transparent",
+                BorderHex = "#E2E8F0",
                 Opacity = 0.52,
                 CornerRadius = 10,
                 LabelAlignment = "Bottom-Right",
@@ -514,8 +709,8 @@ public class DeskManagerService
                 GridRow = Math.Min(rows - 1, rowsPerBox * 3),
                 GridWidthCols = areaWidthCols,
                 GridHeightRows = Math.Max(1, rows - rowsPerBox * 3),
-                GrayHex = "#8C929C",
-                BorderHex = "#C0C6D0",
+                GrayHex = "Transparent",
+                BorderHex = "#E2E8F0",
                 Opacity = 0.52,
                 CornerRadius = 10,
                 LabelAlignment = "Bottom-Right",
@@ -523,6 +718,9 @@ public class DeskManagerService
                 SortOrder = "Keep Grid Position"
             }
         };
+
+        foreach (var b in defaultBoxes)
+            StampAreaMonitorIdentity(b, targetMon);
 
         State.CustomAreas.AddRange(defaultBoxes);
 
@@ -571,7 +769,7 @@ public class DeskManagerService
         int topBoxRows = Math.Max(3, rows / 3);
         int midBoxRows = Math.Max(5, rows - topBoxRows);
 
-        return new List<CustomAreaConfig>
+        var catBoxes = new List<CustomAreaConfig>
         {
             new CustomAreaConfig
             {
@@ -582,9 +780,10 @@ public class DeskManagerService
                 GridRow = 0,
                 GridWidthCols = areaWidthCols,
                 GridHeightRows = topBoxRows,
-                GrayHex = "#64748B",
-                BorderHex = "#CBD5E1",
+                GrayHex = "Transparent",
+                BorderHex = "#E2E8F0",
                 Opacity = 0.62,
+                LabelAlignment = "Bottom-Right",
                 AutoRule = "Folders & Files",
                 SortOrder = "Name (A-Z)"
             },
@@ -597,13 +796,17 @@ public class DeskManagerService
                 GridRow = topBoxRows,
                 GridWidthCols = areaWidthCols,
                 GridHeightRows = midBoxRows,
-                GrayHex = "#64748B",
-                BorderHex = "#CBD5E1",
+                GrayHex = "Transparent",
+                BorderHex = "#E2E8F0",
                 Opacity = 0.62,
+                LabelAlignment = "Bottom-Right",
                 AutoRule = "Web Links (.url)",
                 SortOrder = "Domain (A-Z)"
             }
         };
+        foreach (var b in catBoxes)
+            StampAreaMonitorIdentity(b, targetMon);
+        return catBoxes;
     }
 
     #region Coordinate Conversions & Desktop Icon Reading
@@ -614,12 +817,28 @@ public class DeskManagerService
     public (int ScreenX, int ScreenY, int Width, int Height) GetAreaScreenPixelBounds(CustomAreaConfig area)
     {
         var mon = ResolveMonitorForArea(area) ?? GetTargetMonitor();
-        int screenOriginX = mon.X;
-        int screenOriginY = mon.Y;
-        int x = screenOriginX + State.GridOffsetX + area.GridCol * State.CellWidthPx;
-        int y = screenOriginY + State.GridOffsetY + area.GridRow * State.CellHeightPx;
-        int w = Math.Max(State.CellWidthPx, area.GridWidthCols * State.CellWidthPx - 6);
-        int h = Math.Max(State.CellHeightPx, area.GridHeightRows * State.CellHeightPx - 6);
+        var (monCols, monRows) = GetMonitorGridDimensions(mon);
+
+        int clampedWCols = Math.Clamp(area.GridWidthCols, 1, monCols);
+        int clampedHRows = Math.Clamp(area.GridHeightRows, 1, monRows);
+        int clampedCol = Math.Clamp(area.GridCol, 0, Math.Max(0, monCols - clampedWCols));
+        int clampedRow = Math.Clamp(area.GridRow, 0, Math.Max(0, monRows - clampedHRows));
+
+        int rawX = mon.X + State.GridOffsetX + clampedCol * State.CellWidthPx;
+        int rawY = mon.Y + State.GridOffsetY + clampedRow * State.CellHeightPx;
+
+        // Windows SysListView32 centers icon tiles ~8px to the left of (GridOffsetX + col * CellWidthPx).
+        // Shift visual border 8px left and add 4px width so column-0 icon labels sit cleanly inside the left border,
+        // and clamp strictly inside the assigned monitor's screen bounds.
+        int x = Math.Max(mon.X + 2, rawX - 8);
+        int y = Math.Max(mon.Y + 1, rawY - 1);
+        int maxRight = mon.X + mon.Width - 3;
+        int w = Math.Max(State.CellWidthPx, clampedWCols * State.CellWidthPx + 4);
+        if (x + w > maxRight)
+        {
+            w = Math.Max(State.CellWidthPx, maxRight - x);
+        }
+        int h = Math.Max(State.CellHeightPx, clampedHRows * State.CellHeightPx - 4);
         return (x, y, w, h);
     }
 
@@ -637,8 +856,7 @@ public class DeskManagerService
 
         if (mon != null && area != null)
         {
-            area.MonitorDeviceName = mon.DeviceName;
-            area.MonitorFriendlyName = mon.FriendlyName;
+            StampAreaMonitorIdentity(area, mon);
         }
 
         mon ??= (area != null ? ResolveMonitorForArea(area, monitors) : null) ?? GetTargetMonitor();
@@ -832,6 +1050,7 @@ public class DeskManagerService
                 State.MonitorCaches[mon.DeviceName] = new MonitorWorkspaceCache
                 {
                     DeviceName = mon.DeviceName,
+                    StableId = mon.StableId,
                     MonitorFriendlyName = mon.FriendlyName,
                     IsPrimary = mon.IsPrimary,
                     X = mon.X,
@@ -921,6 +1140,7 @@ public class DeskManagerService
             CalibrateDesktopGrid();
 
             var monitors = DesktopInterop.GetMonitors();
+            ReconcileMonitorBindings(monitors);
             var targetMonitor = GetTargetMonitor();
             string currentVd = DesktopInterop.GetCurrentVirtualDesktopId();
             var allDesktopIcons = DesktopInterop.GetDesktopIcons();
@@ -1061,6 +1281,7 @@ public class DeskManagerService
                 State.MonitorCaches[mon.DeviceName] = new MonitorWorkspaceCache
                 {
                     DeviceName = mon.DeviceName,
+                    StableId = mon.StableId,
                     MonitorFriendlyName = mon.FriendlyName,
                     IsPrimary = mon.IsPrimary,
                     X = mon.X,
@@ -1818,6 +2039,7 @@ public class DeskManagerService
             if (restoreAreasToo && layout.SavedAreas != null && layout.SavedAreas.Count > 0)
             {
                 State.CustomAreas = layout.SavedAreas.Select(a => a.Clone()).ToList();
+                ReconcileMonitorBindings();
             }
 
             if (layout.SavedMonitorCaches != null && layout.SavedMonitorCaches.Count > 0)
@@ -1854,11 +2076,12 @@ public class DeskManagerService
 
         var existing = State.Layouts.FirstOrDefault(l =>
             string.Equals(l.Name, activeLayoutName, StringComparison.OrdinalIgnoreCase) &&
-            string.Equals(l.MonitorSignature, sig, StringComparison.OrdinalIgnoreCase));
+            DesktopInterop.AreMonitorSignaturesEquivalent(l.MonitorSignature, sig));
 
         if (existing != null)
         {
             existing.SavedAt = DateTime.Now;
+            existing.MonitorSignature = sig;
             existing.MonitorSummary = summary;
             existing.AutoRestoreOnMonitorMatch = true;
             existing.Icons = organizedIcons.Select(i => i.Clone()).ToList();
@@ -1896,6 +2119,8 @@ public class DeskManagerService
     /// </summary>
     public int TryAutoRestoreForCurrentMonitors()
     {
+        ReconcileMonitorBindings();
+
         if (State.AutoRestoreOnDisplayChange &&
             !string.Equals(State.DisconnectedMonitorMode, "HideOfflineOnly", StringComparison.OrdinalIgnoreCase))
         {
@@ -1903,7 +2128,7 @@ public class DeskManagerService
             var matching = State.Layouts
                 .Where(l => l.AutoRestoreOnMonitorMatch &&
                             !string.Equals(l.Name, "Initial Desktop Backup", StringComparison.OrdinalIgnoreCase) &&
-                            string.Equals(l.MonitorSignature, sig, StringComparison.OrdinalIgnoreCase))
+                            DesktopInterop.AreMonitorSignaturesEquivalent(l.MonitorSignature, sig))
                 .OrderByDescending(l => l.SavedAt)
                 .FirstOrDefault();
 
@@ -1941,6 +2166,7 @@ public class DeskManagerService
         if (targetProfile.CustomAreas != null && targetProfile.CustomAreas.Count > 0)
         {
             State.CustomAreas = targetProfile.CustomAreas.Select(a => a.Clone()).ToList();
+            ReconcileMonitorBindings();
         }
 
         DesktopInterop.SetDesktopIconsVisible(!targetProfile.HideDesktopIcons);

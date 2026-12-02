@@ -670,8 +670,7 @@ public partial class MainWindow : Window
             {
                 if (monitorCombo.SelectedItem is ComboBoxItem cbi && cbi.Tag is MonitorInfo selectedMon)
                 {
-                    area.MonitorDeviceName = selectedMon.DeviceName;
-                    area.MonitorFriendlyName = selectedMon.FriendlyName;
+                    DeskManagerService.StampAreaMonitorIdentity(area, selectedMon);
                     var (mCols, mRows) = _service.GetMonitorGridDimensions(selectedMon);
                     area.GridCol = Math.Clamp(area.GridCol, 0, Math.Max(0, mCols - area.GridWidthCols));
                     area.GridRow = Math.Clamp(area.GridRow, 0, Math.Max(0, mRows - area.GridHeightRows));
@@ -1228,7 +1227,13 @@ public partial class MainWindow : Window
         if (_isPopulatingUi) return;
         if (TargetMonitorCombo.SelectedItem is ComboBoxItem cbi && cbi.Tag is string devName)
         {
+            var matchedMon = DesktopInterop.GetMonitors().FirstOrDefault(m =>
+                string.Equals(m.DeviceName, devName, StringComparison.OrdinalIgnoreCase));
             _service.State.TargetMonitorDeviceName = devName;
+            if (matchedMon != null)
+            {
+                _service.State.TargetMonitorStableId = matchedMon.StableId;
+            }
             _service.CalibrateDesktopGrid();
             _service.SaveState();
             _service.ApplyAreaBackgrounds();
@@ -1282,11 +1287,13 @@ public partial class MainWindow : Window
             GridRow = startRow,
             GridWidthCols = wCols,
             GridHeightRows = 2,
-            GrayHex = "#8C929C",
-            BorderHex = "#C0C6D0",
+            GrayHex = "Transparent",
+            BorderHex = "#E2E8F0",
             Opacity = 0.52,
+            LabelAlignment = "Bottom-Right",
             AutoRule = rule
         };
+        DeskManagerService.StampAreaMonitorIdentity(newArea, activeTarget);
 
         _service.State.CustomAreas.Add(newArea);
         _service.SaveState();

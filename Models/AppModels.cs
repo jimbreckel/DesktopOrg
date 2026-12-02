@@ -47,6 +47,8 @@ public class DesktopIconItem
 public class MonitorInfo
 {
     public string DeviceName { get; set; } = string.Empty;
+    public string StableId { get; set; } = string.Empty;
+    public string PositionSlot { get; set; } = string.Empty;
     public string FriendlyName { get; set; } = string.Empty;
     public string HardwareModel { get; set; } = string.Empty;
     public int MonitorNumber { get; set; } = 1;
@@ -71,6 +73,7 @@ public class VirtualDesktopInfo
 public class MonitorWorkspaceCache
 {
     public string DeviceName { get; set; } = string.Empty;
+    public string StableId { get; set; } = string.Empty;
     public string MonitorFriendlyName { get; set; } = string.Empty;
     public bool IsPrimary { get; set; }
     public int X { get; set; }
@@ -87,6 +90,7 @@ public class MonitorWorkspaceCache
     public MonitorWorkspaceCache Clone() => new()
     {
         DeviceName = DeviceName,
+        StableId = StableId,
         MonitorFriendlyName = MonitorFriendlyName,
         IsPrimary = IsPrimary,
         X = X,
@@ -122,6 +126,11 @@ public class CustomAreaConfig
 
     // Target monitor & Virtual Desktop scope
     public string MonitorDeviceName { get; set; } = string.Empty;
+    public string MonitorStableId { get; set; } = string.Empty;
+    public string MonitorHardwareModel { get; set; } = string.Empty;
+    public int MonitorWidth { get; set; }
+    public int MonitorHeight { get; set; }
+    public bool MonitorIsPrimary { get; set; }
     public string MonitorFriendlyName { get; set; } = string.Empty;
     public string VirtualDesktopId { get; set; } = "*"; // "*" = All Virtual Desktops
     public string VirtualDesktopName { get; set; } = "All Virtual Desktops";
@@ -157,6 +166,11 @@ public class CustomAreaConfig
         Id = Id,
         Title = Title,
         MonitorDeviceName = MonitorDeviceName,
+        MonitorStableId = MonitorStableId,
+        MonitorHardwareModel = MonitorHardwareModel,
+        MonitorWidth = MonitorWidth,
+        MonitorHeight = MonitorHeight,
+        MonitorIsPrimary = MonitorIsPrimary,
         MonitorFriendlyName = MonitorFriendlyName,
         VirtualDesktopId = VirtualDesktopId,
         VirtualDesktopName = VirtualDesktopName,
@@ -234,6 +248,7 @@ public class AppState
 
     public bool AreZonesLocked { get; set; } = true;
     public string TargetMonitorDeviceName { get; set; } = string.Empty;
+    public string TargetMonitorStableId { get; set; } = string.Empty;
     public bool GatherAllMonitorsIconsToTarget { get; set; } = true;
     public bool AutoArrangeOnDesktopChange { get; set; } = true;
     public bool UseDesktopContextMenu { get; set; } = true;

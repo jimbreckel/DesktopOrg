@@ -1350,9 +1350,14 @@ public static class DesktopInterop
                 ? $"Monitor {num}: {posLabel} - {modelName} ({screen.Bounds.Width}×{screen.Bounds.Height}){primaryTag}"
                 : $"Monitor {num}: {posLabel} ({screen.Bounds.Width}×{screen.Bounds.Height}){primaryTag}";
 
+            string stableRole = screen.Primary ? "Primary" : posLabel;
+            string stableId = $"{stableRole}|{modelName}|{screen.Bounds.Width}x{screen.Bounds.Height}";
+
             list.Add(new MonitorInfo
             {
                 DeviceName = screen.DeviceName,
+                StableId = stableId,
+                PositionSlot = posLabel,
                 FriendlyName = friendly,
                 HardwareModel = modelName,
                 MonitorNumber = num,
@@ -1374,6 +1379,53 @@ public static class DesktopInterop
     {
         var monitors = GetMonitors();
         return string.Join("|", monitors.Select(m => $"{m.Width}x{m.Height}@{m.X},{m.Y}{(m.IsPrimary ? "*" : "")}"));
+    }
+
+    public static bool AreMonitorSignaturesEquivalent(string? sigA, string? sigB, int pixelTolerance = 12)
+    {
+        if (string.IsNullOrWhiteSpace(sigA) || string.IsNullOrWhiteSpace(sigB))
+            return false;
+        if (string.Equals(sigA, sigB, StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        var partsA = sigA.Split('|', StringSplitOptions.RemoveEmptyEntries);
+        var partsB = sigB.Split('|', StringSplitOptions.RemoveEmptyEntries);
+        if (partsA.Length != partsB.Length)
+            return false;
+
+        for (int i = 0; i < partsA.Length; i++)
+        {
+            if (!TryParseMonitorSigPart(partsA[i], out int wA, out int hA, out int xA, out int yA, out bool pA) ||
+                !TryParseMonitorSigPart(partsB[i], out int wB, out int hB, out int xB, out int yB, out bool pB))
+            {
+                return false;
+            }
+
+            if (wA != wB || hA != hB || pA != pB)
+                return false;
+            if (Math.Abs(xA - xB) > pixelTolerance || Math.Abs(yA - yB) > pixelTolerance)
+                return false;
+        }
+        return true;
+    }
+
+    private static bool TryParseMonitorSigPart(string part, out int w, out int h, out int x, out int y, out bool primary)
+    {
+        w = h = x = y = 0;
+        primary = part.EndsWith("*", StringComparison.Ordinal);
+        string clean = primary ? part[..^1] : part;
+        int atIdx = clean.IndexOf('@');
+        if (atIdx <= 0) return false;
+        string res = clean[..atIdx];
+        string coords = clean[(atIdx + 1)..];
+        int xIdx = res.IndexOf('x');
+        int commaIdx = coords.IndexOf(',');
+        if (xIdx <= 0 || commaIdx <= 0) return false;
+
+        return int.TryParse(res[..xIdx], out w) &&
+               int.TryParse(res[(xIdx + 1)..], out h) &&
+               int.TryParse(coords[..commaIdx], out x) &&
+               int.TryParse(coords[(commaIdx + 1)..], out y);
     }
 
     public static string GetMonitorSummary()

@@ -581,6 +581,7 @@ public partial class App : System.Windows.Application
                 Dispatcher.Invoke(() =>
                 {
                     _service.State.TargetMonitorDeviceName = mon.DeviceName;
+                    _service.State.TargetMonitorStableId = mon.StableId;
                     _service.CalibrateDesktopGrid();
                     _service.SaveState();
                     ShowMainWindow();
