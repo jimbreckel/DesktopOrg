@@ -12,6 +12,7 @@
     <ApplicationIcon>Assets\DesktopOrg.ico</ApplicationIcon>
     <AssemblyName>DesktopOrg</AssemblyName>
     <RootNamespace>MyReDesk</RootNamespace>
+    <Version>1.1.0</Version>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 

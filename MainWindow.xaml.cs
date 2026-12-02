@@ -144,6 +144,17 @@ public partial class MainWindow : Window
             {
                 SelectComboByTag(DisconnectedMonitorModeCombo, _service.State.DisconnectedMonitorMode);
             }
+            if (StartupUpdateModeCombo != null)
+            {
+                string updateMode = string.IsNullOrWhiteSpace(_service.State.StartupUpdateMode)
+                    ? "AutoInstall"
+                    : _service.State.StartupUpdateMode;
+                SelectComboByTag(StartupUpdateModeCombo, updateMode);
+            }
+            if (VersionBadgeText != null)
+            {
+                VersionBadgeText.Text = $"v{UpdateService.GetCurrentVersionText()}";
+            }
             LiveDesktopHookCheck.IsChecked = _service.State.AutoArrangeOnDesktopChange;
             AutoRestoreMonitorsCheck.IsChecked = _service.State.AutoRestoreOnDisplayChange;
             bool startupEnabled = _service.IsRunAtStartupEnabled();
@@ -1403,6 +1414,49 @@ public partial class MainWindow : Window
             StatusText.Text = mode == "RememberSetupOrHide"
                 ? "Monitor Setup Mode: Remembers & auto-restores saved layouts per monitor configuration, with fallback to hiding offline monitor boxes."
                 : "Monitor Setup Mode: Keeps current layout and hides gray boxes on unplugged monitors.";
+        }
+    }
+
+    private void StartupUpdateModeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isPopulatingUi) return;
+        if (StartupUpdateModeCombo.SelectedItem is ComboBoxItem cbi && cbi.Tag is string mode)
+        {
+            _service.State.StartupUpdateMode = mode;
+            _service.SaveState();
+            StatusText.Text = mode switch
+            {
+                "AutoInstall" => "Updates on Startup: Will automatically check GitHub Releases and install updates on startup.",
+                "NotifyOnly" => "Updates on Startup: Will check GitHub Releases on startup and prompt before installing.",
+                _ => "Updates on Startup: Automatic startup update checks disabled."
+            };
+        }
+    }
+
+    private async void CheckUpdatesNowBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (Application.Current is App app)
+        {
+            CheckUpdatesNowBtn.IsEnabled = false;
+            try
+            {
+                await app.CheckAndInstallUpdatesAsync(manualUserInitiated: true);
+            }
+            finally
+            {
+                if (!App.IsExitingApplication)
+                {
+                    CheckUpdatesNowBtn.IsEnabled = true;
+                }
+            }
+        }
+    }
+
+    public void SetStatusMessage(string text)
+    {
+        if (StatusText != null)
+        {
+            StatusText.Text = text;
         }
     }
 

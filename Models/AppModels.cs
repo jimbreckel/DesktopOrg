@@ -260,6 +260,12 @@ public class AppState
     public bool StartMinimizedToTray { get; set; } = false;
     public bool RunAtWindowsStartup { get; set; } = false;
 
+    // Startup update check mode:
+    // "AutoInstall" = Check GitHub Releases on startup and automatically download & install updates
+    // "NotifyOnly"  = Check GitHub Releases on startup and prompt before installing
+    // "Disabled"    = Do not check automatically on startup
+    public string StartupUpdateMode { get; set; } = "AutoInstall";
+
     // Desktop Grid geometry (auto-calibrated from Windows SysListView32 spacing + screen work area)
     public int GridCols { get; set; } = 20;
     public int GridRows { get; set; } = 9;

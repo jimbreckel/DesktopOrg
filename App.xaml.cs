@@ -39,6 +39,7 @@ public partial class App : System.Windows.Application
     private System.Windows.Threading.DispatcherTimer? _keepAliveOverlayTimer;
     private System.Windows.Threading.DispatcherTimer? _displaySettleTimer;
     private string _lastVirtualDesktopId = string.Empty;
+    private bool _isCheckingForUpdate;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -70,6 +71,8 @@ public partial class App : System.Windows.Application
 
         string currentExePath = Environment.ProcessPath ?? string.Empty;
         string currentExeName = System.IO.Path.GetFileNameWithoutExtension(currentExePath);
+        bool isFromUpdater = e.Args.Any(a => a.Equals("--from-updater", StringComparison.OrdinalIgnoreCase));
+        bool isTrayInstall = e.Args.Any(a => a.Equals("--tray", StringComparison.OrdinalIgnoreCase));
         bool isInstallMode = e.Args.Any(a => a.Equals("--install", StringComparison.OrdinalIgnoreCase)) ||
             (!string.IsNullOrWhiteSpace(currentExeName) &&
              (currentExeName.Contains("Setup", StringComparison.OrdinalIgnoreCase) ||
@@ -86,20 +89,41 @@ public partial class App : System.Windows.Application
                 {
                     if (proc.Id != currentPid)
                     {
-                        try { proc.Kill(); proc.WaitForExit(1500); } catch { }
+                        try
+                        {
+                            if (!proc.WaitForExit(1200))
+                            {
+                                proc.Kill();
+                                proc.WaitForExit(1500);
+                            }
+                        }
+                        catch
+                        {
+                            // Ignore
+                        }
                     }
                 }
 
                 var installerService = new DeskManagerService();
-                installerService.State.RunAtWindowsStartup = true;
-                installerService.State.UseDesktopContextMenu = true;
+                if (!isFromUpdater)
+                {
+                    installerService.State.RunAtWindowsStartup = true;
+                    installerService.State.UseDesktopContextMenu = true;
+                }
                 if (installerService.InstallToLocalPrograms(out _))
                 {
-                    installerService.SetRunAtStartup(true);
-                    DesktopNativeHook.SetDesktopContextMenuEnabled(true, installerService);
+                    if (!isFromUpdater)
+                    {
+                        installerService.SetRunAtStartup(true);
+                        DesktopNativeHook.SetDesktopContextMenuEnabled(true, installerService);
+                    }
+                    string relaunchArgs = isFromUpdater
+                        ? (isTrayInstall ? "--tray --updated" : "--updated")
+                        : string.Empty;
                     System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
                     {
                         FileName = DeskManagerService.InstalledExePath,
+                        Arguments = relaunchArgs,
                         WorkingDirectory = DeskManagerService.InstalledProgramFolder,
                         UseShellExecute = true
                     });
@@ -278,6 +302,7 @@ public partial class App : System.Windows.Application
         bool startInTray = e.Args.Any(a => a.Equals("--tray", StringComparison.OrdinalIgnoreCase))
                            || !string.IsNullOrWhiteSpace(requestedPopupSpec)
                            || _service.State.StartMinimizedToTray;
+        bool wasJustUpdated = e.Args.Any(a => a.Equals("--updated", StringComparison.OrdinalIgnoreCase));
 
         if (!startInTray)
         {
@@ -287,6 +312,148 @@ public partial class App : System.Windows.Application
         if (!string.IsNullOrWhiteSpace(requestedPopupSpec))
         {
             Dispatcher.InvokeAsync(() => ShowPopupMenuAtCursor(requestedPopupSpec));
+        }
+
+        UpdateService.CleanupStagingFiles();
+
+        if (wasJustUpdated)
+        {
+            string verText = $"v{UpdateService.GetCurrentVersionText()}";
+            _mainWindow.SetStatusMessage($"Updated to DesktopOrg {verText}!");
+            _trayIcon?.ShowBalloonTip(3500, "DesktopOrg Updated", $"DesktopOrg has been updated to {verText}.", Forms.ToolTipIcon.Info);
+        }
+        else if (!string.Equals(_service.State.StartupUpdateMode, "Disabled", StringComparison.OrdinalIgnoreCase))
+        {
+            _ = RunStartupUpdateCheckAfterDelayAsync();
+        }
+    }
+
+    private async Task RunStartupUpdateCheckAfterDelayAsync()
+    {
+        await Task.Delay(2500);
+        if (!IsExitingApplication)
+        {
+            await CheckAndInstallUpdatesAsync(manualUserInitiated: false);
+        }
+    }
+
+    public async Task CheckAndInstallUpdatesAsync(bool manualUserInitiated)
+    {
+        if (_isCheckingForUpdate || IsExitingApplication) return;
+        _isCheckingForUpdate = true;
+
+        try
+        {
+            if (manualUserInitiated)
+            {
+                Dispatcher.Invoke(() => _mainWindow.SetStatusMessage("Checking GitHub Releases for DesktopOrg updates..."));
+            }
+
+            var check = await UpdateService.CheckForUpdateAsync();
+            if (!check.Succeeded)
+            {
+                if (manualUserInitiated)
+                {
+                    Dispatcher.Invoke(() =>
+                    {
+                        _mainWindow.SetStatusMessage($"Update check failed: {check.ErrorMessage}");
+                        MessageBox.Show(
+                            $"Could not check GitHub Releases for updates:\n\n{check.ErrorMessage}",
+                            "DesktopOrg Update Check",
+                            MessageBoxButton.OK,
+                            MessageBoxImage.Warning);
+                    });
+                }
+                return;
+            }
+
+            if (!check.IsUpdateAvailable)
+            {
+                if (manualUserInitiated)
+                {
+                    Dispatcher.Invoke(() =>
+                    {
+                        string msg = $"DesktopOrg {check.CurrentVersion} is already up to date (latest release: {check.LatestTag}).";
+                        _mainWindow.SetStatusMessage(msg);
+                        MessageBox.Show(msg, "DesktopOrg Up to Date", MessageBoxButton.OK, MessageBoxImage.Information);
+                    });
+                }
+                return;
+            }
+
+            bool shouldInstall = true;
+            string mode = _service.State.StartupUpdateMode;
+
+            if (!manualUserInitiated && string.Equals(mode, "NotifyOnly", StringComparison.OrdinalIgnoreCase))
+            {
+                shouldInstall = Dispatcher.Invoke(() =>
+                {
+                    var ans = MessageBox.Show(
+                        $"A newer version of DesktopOrg ({check.LatestTag}) is available on GitHub Releases (current: {check.CurrentVersion}).\n\nWould you like to download and install it now?",
+                        "DesktopOrg Update Available",
+                        MessageBoxButton.YesNo,
+                        MessageBoxImage.Information);
+                    return ans == MessageBoxResult.Yes;
+                });
+            }
+            else if (manualUserInitiated)
+            {
+                shouldInstall = Dispatcher.Invoke(() =>
+                {
+                    var ans = MessageBox.Show(
+                        $"A newer DesktopOrg release ({check.LatestTag}) is available on GitHub!\n\nCurrent version: {check.CurrentVersion}\nLatest release: {check.ReleaseTitle}\n\nDownload and install now?",
+                        "Install DesktopOrg Update",
+                        MessageBoxButton.YesNo,
+                        MessageBoxImage.Information);
+                    return ans == MessageBoxResult.Yes;
+                });
+            }
+
+            if (!shouldInstall)
+            {
+                Dispatcher.Invoke(() => _mainWindow.SetStatusMessage($"Update {check.LatestTag} is available on GitHub Releases."));
+                return;
+            }
+
+            Dispatcher.Invoke(() =>
+            {
+                _mainWindow.SetStatusMessage($"Downloading DesktopOrg {check.LatestTag} update...");
+                _trayIcon?.ShowBalloonTip(3000, "Updating DesktopOrg", $"Downloading DesktopOrg {check.LatestTag} from GitHub Releases...", Forms.ToolTipIcon.Info);
+            });
+
+            var progress = new Progress<int>(pct =>
+            {
+                Dispatcher.InvokeAsync(() =>
+                    _mainWindow.SetStatusMessage($"Downloading DesktopOrg {check.LatestTag}... ({pct}%)"));
+            });
+
+            var (dlOk, stagedExePath, dlErr) = await UpdateService.DownloadUpdateAsync(check, progress);
+            if (!dlOk)
+            {
+                Dispatcher.Invoke(() =>
+                {
+                    _mainWindow.SetStatusMessage($"Update download failed: {dlErr}");
+                    if (manualUserInitiated)
+                    {
+                        MessageBox.Show($"Failed to download update:\n\n{dlErr}", "DesktopOrg Update Failed", MessageBoxButton.OK, MessageBoxImage.Error);
+                    }
+                });
+                return;
+            }
+
+            Dispatcher.Invoke(() =>
+            {
+                bool keepInTray = !_mainWindow.IsVisible;
+                _mainWindow.SetStatusMessage($"Installing DesktopOrg {check.LatestTag} and restarting...");
+                if (UpdateService.LaunchStagedInstaller(stagedExePath, keepInTray))
+                {
+                    ExitApplication();
+                }
+            });
+        }
+        finally
+        {
+            _isCheckingForUpdate = false;
         }
     }
 
@@ -871,6 +1038,13 @@ public partial class App : System.Windows.Application
         menu.Items.Add(undoItem);
 
         menu.Items.Add(new Forms.ToolStripSeparator());
+
+        var checkUpdateItem = new Forms.ToolStripMenuItem($"Check for Updates... (v{UpdateService.GetCurrentVersionText()})");
+        checkUpdateItem.Click += (_, _) =>
+        {
+            Dispatcher.InvokeAsync(async () => await CheckAndInstallUpdatesAsync(manualUserInitiated: true));
+        };
+        menu.Items.Add(checkUpdateItem);
 
         var startupItem = new Forms.ToolStripMenuItem("Start Automatically When Computer Starts")
         {

@@ -2232,7 +2232,27 @@ public class DeskManagerService
 
             if (!string.Equals(Path.GetFullPath(currentExe), Path.GetFullPath(InstalledExePath), StringComparison.OrdinalIgnoreCase))
             {
-                File.Copy(currentExe, InstalledExePath, overwrite: true);
+                DateTime srcWriteUtc = File.GetLastWriteTimeUtc(currentExe);
+                Exception? lastCopyEx = null;
+                for (int attempt = 0; attempt < 10; attempt++)
+                {
+                    try
+                    {
+                        File.Copy(currentExe, InstalledExePath, overwrite: true);
+                        try { File.SetLastWriteTimeUtc(InstalledExePath, srcWriteUtc); } catch { }
+                        lastCopyEx = null;
+                        break;
+                    }
+                    catch (Exception copyEx)
+                    {
+                        lastCopyEx = copyEx;
+                        System.Threading.Thread.Sleep(250);
+                    }
+                }
+                if (lastCopyEx != null)
+                {
+                    throw lastCopyEx;
+                }
             }
 
             if (File.Exists(LegacyStartMenuShortcutPath))
