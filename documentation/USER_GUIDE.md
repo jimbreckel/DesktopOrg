@@ -32,11 +32,11 @@ If you have multiple monitors (for example, a 4-monitor setup with `Monitor 1: L
    - The preview grid immediately switches to that monitor's exact grid dimensions, color-coded icon dots (`Blue` = App Shortcuts, `Orange` = Folders & Local Files, `Purple` = Internet Shortcuts `.url`), and Gray Boxes.
    - Any new Gray Box you add with **`+ Add Gray Box`** is created on the currently selected monitor.
    - You can also expand any existing Gray Box in **Section 2** and change its **`Screen / Monitor`** dropdown to move it to another monitor, or click **`Unlock Desktop Boxes`** to drag a Gray Box directly from one monitor to another on your wallpaper!
-3. **Remember Layout per Monitor Setup + Graceful Disconnect Fallback (`Monitor Setup Switch Mode`)**:
-   - In **Section 4 (`Desktop Integration & Behavior`)**, **`Monitor Setup Switch Mode`** defaults to **`Remember Layout per Monitor Setup (Fallback: Hide Offline)`**:
+3. **Remember Layout per Monitor Setup + Graceful Disconnect Fallback (`Monitor Dock / Switch Mode`)**:
+   - In **Section 4 (`Desktop Integration & Behavior`)**, **`Monitor Dock / Switch Mode`** is a mutually exclusive radio selection defaulting to **`Auto-restore saved layout per monitor setup (fallback: hide offline)`**:
      - Whenever you click **`Apply & Organize Desktop`** (or save a snapshot in **Section 5** with **`Auto-Restore on Setup`** checked), DesktopOrg saves your complete icon positions, per-monitor caches, and Gray Boxes for your current display configuration (`MonitorSignature`).
      - If you switch between different monitor setups (for example, undocking from a 4-monitor desk setup to a 1-monitor or 2-monitor setup, and later reconnecting your 4 monitors), DesktopOrg automatically recognizes the connected monitor signature and restores the saved layout for that exact monitor setup.
-     - **Fallback to Hiding Offline Monitors**: If no saved layout exists for a newly connected/disconnected monitor combination (or if you select **`Keep Current Layout & Hide Offline Monitor Boxes`**), DesktopOrg safely hides any Gray Boxes belonging to unplugged monitors without deleting them or clumping them onto your remaining screen, and automatically restores them the moment that monitor is plugged back in.
+     - **Fallback / Keep Current Option**: If no saved layout exists for a newly connected/disconnected monitor combination (or if you select the **`Keep current layout & only hide offline monitor boxes`** radio option), DesktopOrg safely hides any Gray Boxes belonging to unplugged monitors without deleting them or clumping them onto your remaining screen, and automatically restores them the moment that monitor is plugged back in.
 4. **Hierarchical Monitor Menu (System Tray & Desktop Right-Click Context Menu)**:
    - Both the **System Tray right-click menu** and the **Windows Desktop right-click context menu** (`DesktopOrg`) organize all of your desktop items directly under each monitor's generated name:
      - **`Monitor 2: Main - Z34B (3440x1440) [Primary]`**
@@ -173,11 +173,13 @@ Located right below the **Desktop Layout Preview** canvas (and in the **System T
 Located below Ultrawide Side Perspectives, **Small Screen & Laptop Mode** automatically detects when you are undocked on a single laptop screen (`< 2560px` width) and reverts cleanly when you dock back to your multi-monitor desk:
 
 - **Trigger Modes**: `Auto on Laptop / Single Screen` *(default)*, `Always Active (All Screens)`, or `Disabled`.
-- **1. Auto-Shrink Native Desktop Icons** *(ON by default)*:
-  - Automatically shrinks native Windows desktop icons to **`32px`** (configurable: `24px`, `28px`, `32px`, `36px`) with optional **`Compact 0-gap columns`**, and remembers your docked icon size (`48px`+) so it restores automatically when docked.
+- **1. Native Desktop Icons on Small Screens (3-Way Radio Selection)**:
+  - **`Auto-shrink native desktop icons on small screens`** *(default)*: Automatically shrinks native Windows desktop icons to **`32px`** (configurable: `24px`, `28px`, `32px`, `36px`) with optional **`Compact 0-gap columns`**, and remembers your docked icon size (`48px`+) so it restores automatically when docked.
+  - **`Auto-hide native desktop icons on laptop`**: Hides wallpaper icons completely while on your laptop so you can work from a clean wallpaper using Roll-Up Drawers & Spotlight Search (automatically unhides them when docked).
+  - **`Keep standard docked icon size`**: Leaves native Windows icon sizing untouched.
 - **2. Collapsible Roll-Up Desktop Drawers** *(ON by default)*:
   - Places a draggable dark-glass pill at the top-right of your desktop with four searchable tabs: **`⚡ Apps`**, **`📁 Files`**, **`🌐 Web`** (grouped by domain with full untruncated titles and website favicons), and **`📂 Portals`**.
-  - Includes quick header buttons for **`🔍` (Instant Search Spotlight)**, **`📌` (Pin drawer open)**, and **`👁` (Hide/Show native desktop icons)**, plus options to **`Roll open on mouse hover`** or **`Auto-hide native desktop icons while drawers are active`**.
+  - Includes quick header buttons for **`🔍` (Instant Search Spotlight)**, **`📌` (Pin drawer open)**, and **`👁` (Hide/Show native desktop icons)**, plus an option to **`Roll open on mouse hover`**.
 - **3. Double-Click Empty Wallpaper to Hide / Show All Desktop Icons**:
   - When enabled, double-clicking any empty spot on your desktop wallpaper instantly toggles native desktop icons off/on for a clean wallpaper view.
 - **4. Auto-Group Repeated Desktop Files into Subfolders**:

@@ -1214,15 +1214,17 @@ public partial class App : System.Windows.Application
         var smallScreenMenu = new Forms.ToolStripMenuItem(
             _service.IsSmallScreenEnvironment() ? "Laptop / Small Screen Mode (Active)" : "Laptop / Small Screen Mode");
 
-        var ssAutoSmallItem = new Forms.ToolStripMenuItem("1. Auto-Small Native Icons (32px on Laptop)")
+        var ss = _service.State.SmallScreen;
+        var ssAutoSmallItem = new Forms.ToolStripMenuItem("1a. Native Icons: Auto-Shrink to 32px")
         {
-            Checked = _service.State.SmallScreen.AutoSmallIcons
+            Checked = !ss.AutoHideNativeIconsWithDrawers && ss.AutoSmallIcons
         };
         ssAutoSmallItem.Click += (_, _) =>
         {
             Dispatcher.Invoke(() =>
             {
-                _service.State.SmallScreen.AutoSmallIcons = !_service.State.SmallScreen.AutoSmallIcons;
+                _service.State.SmallScreen.AutoSmallIcons = true;
+                _service.State.SmallScreen.AutoHideNativeIconsWithDrawers = false;
                 if (_service.SyncSmallScreenEnvironmentPolicies())
                 {
                     _service.ApplyAndSaveChange();
@@ -1233,6 +1235,50 @@ public partial class App : System.Windows.Application
             });
         };
         smallScreenMenu.DropDownItems.Add(ssAutoSmallItem);
+
+        var ssAutoHideIconsItem = new Forms.ToolStripMenuItem("1b. Native Icons: Auto-Hide on Laptop")
+        {
+            Checked = ss.AutoHideNativeIconsWithDrawers
+        };
+        ssAutoHideIconsItem.Click += (_, _) =>
+        {
+            Dispatcher.Invoke(() =>
+            {
+                _service.State.SmallScreen.AutoSmallIcons = false;
+                _service.State.SmallScreen.AutoHideNativeIconsWithDrawers = true;
+                if (_service.SyncSmallScreenEnvironmentPolicies())
+                {
+                    _service.ApplyAndSaveChange();
+                }
+                _service.SaveState();
+                _mainWindow.RefreshDesktopIconsCache();
+                _mainWindow.PopulateAllUi();
+            });
+        };
+        smallScreenMenu.DropDownItems.Add(ssAutoHideIconsItem);
+
+        var ssKeepSizeItem = new Forms.ToolStripMenuItem("1c. Native Icons: Keep Docked Size")
+        {
+            Checked = !ss.AutoHideNativeIconsWithDrawers && !ss.AutoSmallIcons
+        };
+        ssKeepSizeItem.Click += (_, _) =>
+        {
+            Dispatcher.Invoke(() =>
+            {
+                _service.State.SmallScreen.AutoSmallIcons = false;
+                _service.State.SmallScreen.AutoHideNativeIconsWithDrawers = false;
+                if (_service.SyncSmallScreenEnvironmentPolicies())
+                {
+                    _service.ApplyAndSaveChange();
+                }
+                _service.SaveState();
+                _mainWindow.RefreshDesktopIconsCache();
+                _mainWindow.PopulateAllUi();
+            });
+        };
+        smallScreenMenu.DropDownItems.Add(ssKeepSizeItem);
+
+        smallScreenMenu.DropDownItems.Add(new Forms.ToolStripSeparator());
 
         var ssDrawersItem = new Forms.ToolStripMenuItem("2. Roll-Up Desktop Drawers (Top-Right)")
         {

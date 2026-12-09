@@ -266,8 +266,8 @@ public class DeskManagerService
             }
         }
 
-        // Option 2 sub-setting: Optionally auto-hide native icons while Roll-Up Drawers are active on small screens
-        if (isSmall && ss.ShowRollUpDrawers && ss.AutoHideNativeIconsWithDrawers)
+        // Laptop Native Icons Radio Option 2: Auto-hide native icons while in Small Screen Mode
+        if (isSmall && ss.AutoHideNativeIconsWithDrawers)
         {
             if (DesktopInterop.AreDesktopIconsVisible())
             {

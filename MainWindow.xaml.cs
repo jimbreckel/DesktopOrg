@@ -155,10 +155,12 @@ public partial class MainWindow : Window
 
             SelectComboByTag(AreaBgModeCombo, _service.State.AreaBackgroundMode);
             SelectComboByTag(UseDesktopMenuCombo, DesktopNativeHook.IsDesktopContextMenuEnabled() ? "Yes" : "No");
-            if (DisconnectedMonitorModeCombo != null)
-            {
-                SelectComboByTag(DisconnectedMonitorModeCombo, _service.State.DisconnectedMonitorMode);
-            }
+            bool autoRestoreMonitorSetup = _service.State.AutoRestoreOnDisplayChange &&
+                !string.Equals(_service.State.DisconnectedMonitorMode, "HideOfflineOnly", StringComparison.OrdinalIgnoreCase);
+            if (MonitorSwitchAutoRestoreRadio != null)
+                MonitorSwitchAutoRestoreRadio.IsChecked = autoRestoreMonitorSetup;
+            if (MonitorSwitchHideOfflineRadio != null)
+                MonitorSwitchHideOfflineRadio.IsChecked = !autoRestoreMonitorSetup;
             if (StartupUpdateModeCombo != null)
             {
                 string updateMode = string.IsNullOrWhiteSpace(_service.State.StartupUpdateMode)
@@ -174,7 +176,6 @@ public partial class MainWindow : Window
             PopulateSmallScreenUi();
             PopulateEnhancementsUi();
             LiveDesktopHookCheck.IsChecked = _service.State.AutoArrangeOnDesktopChange;
-            AutoRestoreMonitorsCheck.IsChecked = _service.State.AutoRestoreOnDisplayChange;
             bool startupEnabled = _service.IsRunAtStartupEnabled();
             if (TopRunAtStartupCheck != null) TopRunAtStartupCheck.IsChecked = startupEnabled;
             if (RunAtStartupCheck != null) RunAtStartupCheck.IsChecked = startupEnabled;
@@ -1496,17 +1497,16 @@ public partial class MainWindow : Window
         }
     }
 
-    private void DisconnectedMonitorModeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void MonitorSwitchModeRadio_Changed(object sender, RoutedEventArgs e)
     {
         if (_isPopulatingUi) return;
-        if (DisconnectedMonitorModeCombo.SelectedItem is ComboBoxItem cbi && cbi.Tag is string mode)
-        {
-            _service.State.DisconnectedMonitorMode = mode;
-            _service.SaveState();
-            StatusText.Text = mode == "RememberSetupOrHide"
-                ? "Monitor Setup Mode: Remembers & auto-restores saved layouts per monitor configuration, with fallback to hiding offline monitor boxes."
-                : "Monitor Setup Mode: Keeps current layout and hides gray boxes on unplugged monitors.";
-        }
+        bool rememberAndAutoRestore = MonitorSwitchAutoRestoreRadio?.IsChecked == true;
+        _service.State.DisconnectedMonitorMode = rememberAndAutoRestore ? "RememberSetupOrHide" : "HideOfflineOnly";
+        _service.State.AutoRestoreOnDisplayChange = rememberAndAutoRestore;
+        _service.SaveState();
+        StatusText.Text = rememberAndAutoRestore
+            ? "Monitor Dock Mode: Auto-restores saved layouts per monitor configuration, with fallback to hiding offline monitor boxes."
+            : "Monitor Dock Mode: Keeps current layout and only hides Gray Boxes on unplugged monitors.";
     }
 
     private void StartupUpdateModeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -1762,8 +1762,21 @@ public partial class MainWindow : Window
         if (SmallScreenTriggerCombo != null)
             SelectComboByTag(SmallScreenTriggerCombo, string.IsNullOrWhiteSpace(ss.TriggerMode) ? "AutoSingleSmallScreen" : ss.TriggerMode);
 
-        if (SmallAutoIconsCheck != null)
-            SmallAutoIconsCheck.IsChecked = ss.AutoSmallIcons;
+        // Enforce mutual exclusivity if legacy config had both flags set
+        if (ss.AutoHideNativeIconsWithDrawers && ss.AutoSmallIcons)
+        {
+            ss.AutoSmallIcons = false;
+        }
+
+        if (SmallIconsModeHideRadio != null)
+            SmallIconsModeHideRadio.IsChecked = ss.AutoHideNativeIconsWithDrawers;
+        if (SmallIconsModeShrinkRadio != null)
+            SmallIconsModeShrinkRadio.IsChecked = !ss.AutoHideNativeIconsWithDrawers && ss.AutoSmallIcons;
+        if (SmallIconsModeKeepRadio != null)
+            SmallIconsModeKeepRadio.IsChecked = !ss.AutoHideNativeIconsWithDrawers && !ss.AutoSmallIcons;
+
+        if (SmallIconShrinkDetailsGrid != null)
+            SmallIconShrinkDetailsGrid.IsEnabled = !ss.AutoHideNativeIconsWithDrawers && ss.AutoSmallIcons;
 
         if (SmallIconSizeCombo != null)
             SelectComboByTag(SmallIconSizeCombo, ss.SmallIconSizePx.ToString());
@@ -1776,9 +1789,6 @@ public partial class MainWindow : Window
 
         if (SmallDrawerHoverCheck != null)
             SmallDrawerHoverCheck.IsChecked = ss.ExpandDrawersOnHover;
-
-        if (SmallAutoHideIconsCheck != null)
-            SmallAutoHideIconsCheck.IsChecked = ss.AutoHideNativeIconsWithDrawers;
 
         if (SmallDoubleClickHideCheck != null)
             SmallDoubleClickHideCheck.IsChecked = ss.DoubleClickDesktopToToggleIcons;
@@ -1808,7 +1818,10 @@ public partial class MainWindow : Window
         if (isSmallActive)
         {
             var activeFeatures = new List<string>();
-            if (ss.AutoSmallIcons) activeFeatures.Add($"Small Icons ({ss.SmallIconSizePx}px; restores {dockedBackup} when docked)");
+            if (ss.AutoHideNativeIconsWithDrawers) activeFeatures.Add("Auto-Hidden Native Icons");
+            else if (ss.AutoSmallIcons) activeFeatures.Add($"Small Icons ({ss.SmallIconSizePx}px; restores {dockedBackup} when docked)");
+            else activeFeatures.Add("Standard Icon Size");
+
             if (ss.ShowRollUpDrawers) activeFeatures.Add("Roll-Up Drawers");
             if (ss.DoubleClickDesktopToToggleIcons) activeFeatures.Add("Double-Click Hide");
             if (ss.AutoStackRepeatedFiles) activeFeatures.Add("Auto-Group Files");
@@ -1830,7 +1843,14 @@ public partial class MainWindow : Window
         if (SmallScreenTriggerCombo?.SelectedItem is ComboBoxItem trigItem && trigItem.Tag is string trig)
             ss.TriggerMode = trig;
 
-        ss.AutoSmallIcons = SmallAutoIconsCheck?.IsChecked == true;
+        bool shrinkMode = SmallIconsModeShrinkRadio?.IsChecked == true;
+        bool hideMode = SmallIconsModeHideRadio?.IsChecked == true;
+        ss.AutoSmallIcons = shrinkMode;
+        ss.AutoHideNativeIconsWithDrawers = hideMode;
+
+        if (SmallIconShrinkDetailsGrid != null)
+            SmallIconShrinkDetailsGrid.IsEnabled = shrinkMode;
+
         if (SmallIconSizeCombo?.SelectedItem is ComboBoxItem szItem &&
             szItem.Tag is string szStr &&
             int.TryParse(szStr, out int szVal))
@@ -1841,7 +1861,6 @@ public partial class MainWindow : Window
 
         ss.ShowRollUpDrawers = SmallRollUpDrawersCheck?.IsChecked == true;
         ss.ExpandDrawersOnHover = SmallDrawerHoverCheck?.IsChecked == true;
-        ss.AutoHideNativeIconsWithDrawers = SmallAutoHideIconsCheck?.IsChecked == true;
 
         ss.DoubleClickDesktopToToggleIcons = SmallDoubleClickHideCheck?.IsChecked == true;
         ss.AutoStackRepeatedFiles = SmallAutoStackFilesCheck?.IsChecked == true;
@@ -2294,7 +2313,6 @@ public partial class MainWindow : Window
     {
         if (_isPopulatingUi) return;
         _service.State.AutoArrangeOnDesktopChange = LiveDesktopHookCheck.IsChecked == true;
-        _service.State.AutoRestoreOnDisplayChange = AutoRestoreMonitorsCheck.IsChecked == true;
         _service.SaveState();
     }
 

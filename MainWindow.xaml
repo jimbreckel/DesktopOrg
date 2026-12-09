@@ -575,17 +575,30 @@
                                    FontWeight="SemiBold"
                                    Margin="0,0,0,10"/>
 
-                        <!-- Option 1: Auto-Small Native Icons + Compact 0-Gap Grid -->
+                        <!-- Option 1: Laptop Native Desktop Icons Behavior (3-Way Radio Group) -->
                         <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,0,0,8">
                             <StackPanel>
-                                <CheckBox x:Name="SmallAutoIconsCheck"
-                                          Content="1. Auto-shrink native desktop icons on small screens (restores docked size automatically)"
-                                          FontSize="12"
-                                          FontWeight="SemiBold"
-                                          Foreground="#111827"
-                                          Checked="SmallScreenOption_Changed"
-                                          Unchecked="SmallScreenOption_Changed"/>
-                                <Grid Margin="20,6,0,0">
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                    <TextBlock Text="1. Native Desktop Icons on Small Screens:"
+                                               FontSize="12"
+                                               FontWeight="SemiBold"
+                                               Foreground="#111827"
+                                               VerticalAlignment="Center"/>
+                                    <Border Style="{StaticResource HelpCircleBadge}"
+                                            ToolTip="Choose how native Windows Desktop icons behave when undocked on a small laptop screen:&#x0a;• Auto-shrink native icons (Recommended): Shrinks icons to a compact size (default 32px) and restores your normal docked size automatically when re-docked.&#x0a;• Auto-hide native icons: Hides wallpaper icons completely while on laptop so you can use Roll-Up Drawers &amp; Spotlight Search on a clean wallpaper (restores automatically when docked).&#x0a;• Keep standard docked icon size: Leaves native icon sizing untouched.">
+                                        <TextBlock Style="{StaticResource HelpCircleText}"/>
+                                    </Border>
+                                </StackPanel>
+
+                                <RadioButton x:Name="SmallIconsModeShrinkRadio"
+                                             GroupName="LaptopNativeIconMode"
+                                             Content="Auto-shrink native desktop icons on small screens (restores docked size automatically)"
+                                             FontSize="12"
+                                             Foreground="#1F2937"
+                                             Margin="4,0,0,4"
+                                             Checked="SmallScreenOption_Changed"/>
+
+                                <Grid x:Name="SmallIconShrinkDetailsGrid" Margin="24,0,0,6">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="155"/>
@@ -613,6 +626,22 @@
                                               Checked="SmallScreenOption_Changed"
                                               Unchecked="SmallScreenOption_Changed"/>
                                 </Grid>
+
+                                <RadioButton x:Name="SmallIconsModeHideRadio"
+                                             GroupName="LaptopNativeIconMode"
+                                             Content="Auto-hide native desktop icons on laptop (clean wallpaper — use Roll-Up Drawers / Spotlight)"
+                                             FontSize="12"
+                                             Foreground="#1F2937"
+                                             Margin="4,0,0,4"
+                                             Checked="SmallScreenOption_Changed"/>
+
+                                <RadioButton x:Name="SmallIconsModeKeepRadio"
+                                             GroupName="LaptopNativeIconMode"
+                                             Content="Keep standard docked icon size"
+                                             FontSize="12"
+                                             Foreground="#1F2937"
+                                             Margin="4,0,0,0"
+                                             Checked="SmallScreenOption_Changed"/>
                             </StackPanel>
                         </Border>
 
@@ -636,13 +665,6 @@
                                 <WrapPanel Margin="20,6,0,0">
                                     <CheckBox x:Name="SmallDrawerHoverCheck"
                                               Content="Roll open on mouse hover"
-                                              FontSize="11.5"
-                                              Foreground="#475569"
-                                              Margin="0,0,16,0"
-                                              Checked="SmallScreenOption_Changed"
-                                              Unchecked="SmallScreenOption_Changed"/>
-                                    <CheckBox x:Name="SmallAutoHideIconsCheck"
-                                              Content="Also auto-hide native desktop icons while drawers are active"
                                               FontSize="11.5"
                                               Foreground="#475569"
                                               Checked="SmallScreenOption_Changed"
@@ -1334,7 +1356,6 @@
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
 
                         <StackPanel Grid.Row="0" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,12">
@@ -1372,21 +1393,30 @@
                             <ComboBoxItem Tag="No" Content="Disabled"/>
                         </ComboBox>
 
-                        <StackPanel Grid.Row="2" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,12">
-                            <TextBlock Text="Monitor Setup Switch Mode" VerticalAlignment="Center" FontSize="12.5" Foreground="#1F2937"/>
+                        <StackPanel Grid.Row="2" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,2,0,12">
+                            <TextBlock Text="Monitor Dock / Switch Mode" VerticalAlignment="Center" FontSize="12.5" Foreground="#1F2937"/>
                             <Border Style="{StaticResource HelpCircleBadge}"
-                                    ToolTip="Controls what happens when you dock/undock or lose access to a monitor:&#x0a;• Remember Layout per Monitor Setup (Fallback: Hide Offline): Automatically restores the exact saved layout &amp; Gray Boxes for that specific monitor topology if one exists, or falls back to hiding any disconnected monitor's Gray Boxes while keeping its items in the menu.&#x0a;• Keep Current Layout &amp; Hide Offline Monitor Boxes: Keeps your current layout and simply hides Gray Boxes belonging to unplugged monitors until they reconnect.">
+                                    ToolTip="Controls what happens to your desktop icon layout &amp; Gray Boxes when monitors are docked or undocked:&#x0a;• Auto-restore saved layout per monitor setup (Recommended): Automatically restores the exact saved icon layout &amp; Gray Boxes for that monitor configuration if one exists, or falls back to hiding unplugged monitors' Gray Boxes while keeping their items in the menu.&#x0a;• Keep current layout &amp; only hide offline boxes: Never switches icon layouts on display change; simply hides Gray Boxes belonging to unplugged monitors until they reconnect.">
                                 <TextBlock Style="{StaticResource HelpCircleText}"/>
                             </Border>
                         </StackPanel>
-                        <ComboBox x:Name="DisconnectedMonitorModeCombo"
-                                  Grid.Row="2" Grid.Column="1"
-                                  Margin="0,0,0,12"
-                                  Padding="8,5"
-                                  SelectionChanged="DisconnectedMonitorModeCombo_SelectionChanged">
-                            <ComboBoxItem Tag="RememberSetupOrHide" Content="Remember Layout per Monitor Setup (Fallback: Hide Offline)"/>
-                            <ComboBoxItem Tag="HideOfflineOnly" Content="Keep Current Layout &amp; Hide Offline Monitor Boxes"/>
-                        </ComboBox>
+                        <Border Grid.Row="2" Grid.Column="1" Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="10,7" Margin="0,0,0,12">
+                            <StackPanel>
+                                <RadioButton x:Name="MonitorSwitchAutoRestoreRadio"
+                                             GroupName="MonitorSwitchMode"
+                                             Content="Auto-restore saved layout per monitor setup (fallback: hide offline)"
+                                             FontSize="12"
+                                             Foreground="#1F2937"
+                                             Margin="0,0,0,5"
+                                             Checked="MonitorSwitchModeRadio_Changed"/>
+                                <RadioButton x:Name="MonitorSwitchHideOfflineRadio"
+                                             GroupName="MonitorSwitchMode"
+                                             Content="Keep current layout &amp; only hide offline monitor boxes"
+                                             FontSize="12"
+                                             Foreground="#1F2937"
+                                             Checked="MonitorSwitchModeRadio_Changed"/>
+                            </StackPanel>
+                        </Border>
 
                         <StackPanel Grid.Row="3" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,12">
                             <TextBlock Text="Active Workspace Profile" VerticalAlignment="Center" FontSize="12.5" Foreground="#1F2937"/>
@@ -1444,20 +1474,7 @@
                             </Border>
                         </StackPanel>
 
-                        <StackPanel Grid.Row="6" Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,0,0,8">
-                            <CheckBox x:Name="AutoRestoreMonitorsCheck"
-                                      Content="Auto-restore matching saved layout when monitors are docked/undocked"
-                                      Foreground="#374151"
-                                      VerticalContentAlignment="Center"
-                                      Checked="GeneralCheck_Changed"
-                                      Unchecked="GeneralCheck_Changed"/>
-                            <Border Style="{StaticResource HelpCircleBadge}"
-                                    ToolTip="If Windows scrambles your icons when switching monitors or changing screen resolution, DesktopOrg automatically restores the snapshot saved for that display setup.">
-                                <TextBlock Style="{StaticResource HelpCircleText}"/>
-                            </Border>
-                        </StackPanel>
-
-                        <StackPanel Grid.Row="7" Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <StackPanel Grid.Row="6" Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal" VerticalAlignment="Center">
                             <CheckBox x:Name="RunAtStartupCheck"
                                       Content="Start DesktopOrg automatically when computer starts (in System Tray)"
                                       Foreground="#374151"
