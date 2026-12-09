@@ -1,0 +1,47 @@
+<Window x:Class="MyReDesk.Views.PerspectiveGuideWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="DesktopOrgPerspectiveGuide"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        Topmost="True"
+        IsHitTestVisible="False"
+        ResizeMode="NoResize">
+    <Grid x:Name="RootGrid" IsHitTestVisible="False">
+        <!-- Subtle perspective gradient wash (strictly inside WorkArea, never over Taskbar) -->
+        <Border x:Name="WingWashBorder" CornerRadius="0">
+            <Grid>
+                <!-- Perspective taper lines drawn dynamically -->
+                <Canvas x:Name="PerspectiveLinesCanvas" ClipToBounds="True"/>
+
+                <!-- Inner Horizon Line (marks 100% -> Perspective boundary) -->
+                <Rectangle x:Name="InnerHorizonLine"
+                           Width="2"
+                           HorizontalAlignment="Right"
+                           Stroke="#8860A5FA"
+                           StrokeThickness="2"
+                           StrokeDashArray="5 4"/>
+
+                <!-- Live Scale Pill Badge -->
+                <Border x:Name="ScaleBadge"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Top"
+                        Margin="0,24,0,0"
+                        Background="#CC0F172A"
+                        BorderBrush="#9960A5FA"
+                        BorderThickness="1.2"
+                        CornerRadius="14"
+                        Padding="12,5">
+                    <TextBlock x:Name="ScaleBadgeText"
+                               Text="Side Perspective • 100%"
+                               Foreground="#F8FAFC"
+                               FontSize="12"
+                               FontWeight="SemiBold"/>
+                </Border>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

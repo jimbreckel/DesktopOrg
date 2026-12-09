@@ -5,8 +5,8 @@
         Icon="pack://application:,,,/Assets/DesktopOrg.ico"
         Width="600"
         Height="900"
-        MinWidth="520"
-        MinHeight="640"
+        MinWidth="320"
+        MinHeight="360"
         WindowStartupLocation="CenterScreen"
         Background="#F5F6F8"
         FontFamily="Segoe UI">
@@ -311,13 +311,183 @@
                         BorderBrush="#CBD5E1"
                         BorderThickness="1"
                         CornerRadius="6"
-                        Margin="0,0,0,20"
+                        Margin="0,0,0,16"
                         Padding="2">
                     <Canvas x:Name="GridPreviewCanvas"
                             Height="215"
                             Background="#F8FAFC"
                             ClipToBounds="True"
                             SizeChanged="GridPreviewCanvas_SizeChanged"/>
+                </Border>
+
+                <!-- ULTRAWIDE SIDE PERSPECTIVES -->
+                <Border Style="{StaticResource CardBorder}" Padding="14,12" Background="#F8FAFC" BorderBrush="#BFDBFE" Margin="0,0,0,18">
+                    <StackPanel>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                <CheckBox x:Name="PerspectiveEnabledCheck"
+                                          Content="Enable Ultrawide Side Perspectives"
+                                          FontSize="13.5"
+                                          FontWeight="Bold"
+                                          Foreground="#0F172A"
+                                          VerticalContentAlignment="Center"
+                                          Checked="PerspectiveEnabledCheck_Changed"
+                                          Unchecked="PerspectiveEnabledCheck_Changed"/>
+                                <Border Style="{StaticResource HelpCircleBadge}"
+                                        ToolTip="When switched ON, dragging any resizable application window into the Left or Right side perspective wings of your ultrawide monitor smoothly scales the window smaller and smaller as it approaches the outer bezel — and smoothly restores it back to 100% original size when dragged back toward the center.&#x0a;• The Windows Taskbar is never affected and all scaled windows respect the monitor's WorkArea.">
+                                    <TextBlock Style="{StaticResource HelpCircleText}"/>
+                                </Border>
+                            </StackPanel>
+
+                            <Button x:Name="RestorePerspectiveWindowsBtn"
+                                    Grid.Column="1"
+                                    Content="Restore Scaled Windows"
+                                    Style="{StaticResource OutlineButton}"
+                                    Padding="10,4"
+                                    FontSize="11.5"
+                                    Click="RestorePerspectiveWindowsBtn_Click"
+                                    ToolTip="Immediately restore all currently scaled side-perspective windows back to 100% of their original size"/>
+                        </Grid>
+
+                        <TextBlock x:Name="PerspectiveDetectedInfoText"
+                                   Text="Auto-detects ultrawide displays (21:9 / 32:9). Taskbar is never affected."
+                                   FontSize="11.5"
+                                   Foreground="#475569"
+                                   Margin="22,4,0,8"/>
+
+                        <Expander x:Name="PerspectiveSettingsExpander"
+                                  Header="Side Perspective Wing &amp; Scaling Settings"
+                                  FontSize="12"
+                                  FontWeight="SemiBold"
+                                  Foreground="#1E293B"
+                                  Margin="0,2,0,0">
+                            <Grid Margin="4,10,4,2" TextElement.FontWeight="Normal">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="190"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+
+                                <!-- Row 0: Target Ultrawide Monitor -->
+                                <StackPanel Grid.Row="0" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,10">
+                                    <TextBlock Text="Perspective Monitor:" FontSize="12" Foreground="#374151" VerticalAlignment="Center"/>
+                                    <Border Style="{StaticResource HelpCircleBadge}"
+                                            ToolTip="Choose 'Auto-Detect Ultrawide Monitors (21:9 / 32:9)' to automatically enable side perspectives on your ultrawide monitor(s), or pick any specific monitor.">
+                                        <TextBlock Style="{StaticResource HelpCircleText}"/>
+                                    </Border>
+                                </StackPanel>
+                                <ComboBox x:Name="PerspectiveMonitorCombo"
+                                          Grid.Row="0" Grid.Column="1"
+                                          Padding="6,4"
+                                          Margin="0,0,0,10"
+                                          SelectionChanged="PerspectiveOption_Changed"/>
+
+                                <!-- Row 1: Side Wing Width % -->
+                                <StackPanel Grid.Row="1" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,10">
+                                    <TextBlock Text="Side Wing Width (each side):" FontSize="12" Foreground="#374151" VerticalAlignment="Center"/>
+                                    <Border Style="{StaticResource HelpCircleBadge}"
+                                            ToolTip="Percentage of the ultrawide monitor's width used for the Left and Right perspective wings (e.g. 25% left + 50% full-size center + 25% right).">
+                                        <TextBlock Style="{StaticResource HelpCircleText}"/>
+                                    </Border>
+                                </StackPanel>
+                                <Grid Grid.Row="1" Grid.Column="1" Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="52"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Slider x:Name="PerspectiveZoneWidthSlider"
+                                            Grid.Column="0"
+                                            Minimum="15"
+                                            Maximum="45"
+                                            TickFrequency="1"
+                                            IsSnapToTickEnabled="True"
+                                            Value="25"
+                                            VerticalAlignment="Center"
+                                            ValueChanged="PerspectiveSlider_ValueChanged"/>
+                                    <TextBlock x:Name="PerspectiveZoneWidthValueText"
+                                               Grid.Column="1"
+                                               Text="25%"
+                                               FontSize="12"
+                                               FontWeight="SemiBold"
+                                               Foreground="#1E40AF"
+                                               HorizontalAlignment="Right"
+                                               VerticalAlignment="Center"/>
+                                </Grid>
+
+                                <!-- Row 2: Minimum Size at Screen Edge % -->
+                                <StackPanel Grid.Row="2" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,10">
+                                    <TextBlock Text="Min Size at Outer Edge:" FontSize="12" Foreground="#374151" VerticalAlignment="Center"/>
+                                    <Border Style="{StaticResource HelpCircleBadge}"
+                                            ToolTip="How small a window shrinks when moved all the way to the left or right outer edge of the monitor (as a percentage of its original 100% size).">
+                                        <TextBlock Style="{StaticResource HelpCircleText}"/>
+                                    </Border>
+                                </StackPanel>
+                                <Grid Grid.Row="2" Grid.Column="1" Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="52"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Slider x:Name="PerspectiveMinScaleSlider"
+                                            Grid.Column="0"
+                                            Minimum="25"
+                                            Maximum="80"
+                                            TickFrequency="1"
+                                            IsSnapToTickEnabled="True"
+                                            Value="45"
+                                            VerticalAlignment="Center"
+                                            ValueChanged="PerspectiveSlider_ValueChanged"/>
+                                    <TextBlock x:Name="PerspectiveMinScaleValueText"
+                                               Grid.Column="1"
+                                               Text="45%"
+                                               FontSize="12"
+                                               FontWeight="SemiBold"
+                                               Foreground="#1E40AF"
+                                               HorizontalAlignment="Right"
+                                               VerticalAlignment="Center"/>
+                                </Grid>
+
+                                <!-- Row 3: Taper Curve -->
+                                <StackPanel Grid.Row="3" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,10">
+                                    <TextBlock Text="Perspective Taper Curve:" FontSize="12" Foreground="#374151" VerticalAlignment="Center"/>
+                                    <Border Style="{StaticResource HelpCircleBadge}"
+                                            ToolTip="• Smooth Perspective (Ease-In-Out): Gentle transition leaving the center focus zone and smooth taper toward the bezel.&#x0a;• Linear Taper: Shrinks at a constant rate per pixel across the wing.&#x0a;• Deep Edge Perspective: Stays closer to full size near the center and tapers more steeply near the outer edge.">
+                                        <TextBlock Style="{StaticResource HelpCircleText}"/>
+                                    </Border>
+                                </StackPanel>
+                                <ComboBox x:Name="PerspectiveCurveCombo"
+                                          Grid.Row="3" Grid.Column="1"
+                                          Padding="6,4"
+                                          Margin="0,0,0,10"
+                                          SelectionChanged="PerspectiveOption_Changed">
+                                    <ComboBoxItem Tag="Smooth" Content="Smooth Perspective (Ease-In-Out)"/>
+                                    <ComboBoxItem Tag="Linear" Content="Linear Taper"/>
+                                    <ComboBoxItem Tag="SteepEdge" Content="Deep Edge Perspective (Curved Horizon)"/>
+                                </ComboBox>
+
+                                <!-- Row 4: Show Horizon Guides While Dragging -->
+                                <StackPanel Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,2,0,0">
+                                    <CheckBox x:Name="PerspectiveShowGuidesCheck"
+                                              Content="Show translucent perspective wing guides &amp; live % badge while dragging a window"
+                                              FontSize="12"
+                                              Foreground="#374151"
+                                              VerticalContentAlignment="Center"
+                                              Checked="PerspectiveOption_Changed"
+                                              Unchecked="PerspectiveOption_Changed"/>
+                                </StackPanel>
+                            </Grid>
+                        </Expander>
+                    </StackPanel>
                 </Border>
 
                 <!-- 2. DESKTOP GRAY BOXES (CUSTOM ZONES) -->

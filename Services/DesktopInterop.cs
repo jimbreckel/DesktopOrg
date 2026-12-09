@@ -1365,6 +1365,8 @@ public static class DesktopInterop
                 Y = screen.Bounds.Y,
                 Width = screen.Bounds.Width,
                 Height = screen.Bounds.Height,
+                WorkX = screen.WorkingArea.X,
+                WorkY = screen.WorkingArea.Y,
                 WorkWidth = screen.WorkingArea.Width,
                 WorkHeight = screen.WorkingArea.Height,
                 IsPrimary = screen.Primary,

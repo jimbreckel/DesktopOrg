@@ -56,6 +56,8 @@ public class MonitorInfo
     public int Y { get; set; }
     public int Width { get; set; }
     public int Height { get; set; }
+    public int WorkX { get; set; }
+    public int WorkY { get; set; }
     public int WorkWidth { get; set; }
     public int WorkHeight { get; set; }
     public bool IsPrimary { get; set; }
@@ -234,6 +236,31 @@ public class DesktopProfile
     public bool HideGrayAreas { get; set; } = false;
 }
 
+public class PerspectiveSettings
+{
+    public bool Enabled { get; set; } = false;
+    // "AutoUltrawide" = Any connected monitor with aspect ratio >= 2.0 (21:9, 32:9, etc.)
+    // "SpecificMonitor" = TargetMonitorStableId / TargetMonitorDeviceName
+    public string MonitorMode { get; set; } = "AutoUltrawide";
+    public string TargetMonitorStableId { get; set; } = string.Empty;
+    public string TargetMonitorDeviceName { get; set; } = string.Empty;
+
+    // Width of each side perspective wing as % of monitor width (15%..45% per side)
+    public int SideZoneWidthPercent { get; set; } = 25;
+
+    // Minimum window scale % when pushed all the way to the outer monitor edge (25%..85%)
+    public int MinScalePercent { get; set; } = 45;
+
+    // "Smooth" (Ease-In-Out), "Linear", or "SteepEdge" (Quadratic near bezel)
+    public string CurveMode { get; set; } = "Smooth";
+
+    // Subtle visual wing horizon guide while actively dragging an application window
+    public bool ShowGuidesWhileDragging { get; set; } = true;
+
+    // Keep dropped window tucked inside monitor work area (never bleeding over taskbar or edge)
+    public bool ClampToWorkAreaOnDrop { get; set; } = true;
+}
+
 public class AppState
 {
     public string ActiveProfileId { get; set; } = string.Empty;
@@ -275,6 +302,7 @@ public class AppState
     public int GridOffsetY { get; set; } = 12;
 
     public SystemAreaSettings SystemArea { get; set; } = new();
+    public PerspectiveSettings Perspective { get; set; } = new();
     public List<CustomAreaConfig> CustomAreas { get; set; } = new();
     public Dictionary<string, MonitorWorkspaceCache> MonitorCaches { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public List<IconLayout> Layouts { get; set; } = new();

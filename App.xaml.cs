@@ -33,6 +33,7 @@ public partial class App : System.Windows.Application
     private Forms.ContextMenuStrip? _activePopupMenu;
     private DeskManagerService _service = null!;
     private DesktopNativeHook? _desktopHook;
+    private UltrawidePerspectiveService? _perspectiveService;
     private MainWindow _mainWindow = null!;
     private Forms.NotifyIcon? _trayIcon;
     private readonly Dictionary<string, DeskZoneWindow> _zoneWindows = new();
@@ -65,9 +66,12 @@ public partial class App : System.Windows.Application
         }
 
         string triggerFile = System.IO.Path.Combine(DeskManagerService.AppDataFolder, "organize_now.trigger");
+        string togglePerspectiveFile = System.IO.Path.Combine(DeskManagerService.AppDataFolder, "toggle_perspective.trigger");
         bool isOrganizeArg = e.Args.Any(a =>
             a.Equals("--organize", StringComparison.OrdinalIgnoreCase) ||
             a.Equals("--apply", StringComparison.OrdinalIgnoreCase));
+        bool isTogglePerspectiveArg = e.Args.Any(a =>
+            a.Equals("--toggle-perspective", StringComparison.OrdinalIgnoreCase));
 
         string currentExePath = Environment.ProcessPath ?? string.Empty;
         string currentExeName = System.IO.Path.GetFileNameWithoutExtension(currentExePath);
@@ -157,6 +161,21 @@ public partial class App : System.Windows.Application
                 return;
             }
 
+            if (isTogglePerspectiveArg)
+            {
+                try
+                {
+                    System.IO.Directory.CreateDirectory(DeskManagerService.AppDataFolder);
+                    System.IO.File.WriteAllText(togglePerspectiveFile, DateTime.Now.ToString("O"));
+                }
+                catch
+                {
+                    // Ignore
+                }
+                Shutdown();
+                return;
+            }
+
             if (isOrganizeArg)
             {
                 try
@@ -204,8 +223,9 @@ public partial class App : System.Windows.Application
         }
 
         _desktopHook = new DesktopNativeHook(_service);
+        _perspectiveService = new UltrawidePerspectiveService(_service);
 
-        _mainWindow = new MainWindow(_service);
+        _mainWindow = new MainWindow(_service, _perspectiveService);
         MainWindow = _mainWindow;
 
         _lastVirtualDesktopId = DesktopInterop.GetCurrentVirtualDesktopId();
@@ -234,6 +254,15 @@ public partial class App : System.Windows.Application
                 {
                     win.EnsureVisibleOnDesktop();
                 }
+            }
+
+            if (System.IO.File.Exists(togglePerspectiveFile))
+            {
+                try { System.IO.File.Delete(togglePerspectiveFile); } catch { }
+                _service.State.Perspective.Enabled = !_service.State.Perspective.Enabled;
+                _service.SaveState();
+                _perspectiveService?.SyncHookState();
+                _mainWindow.PopulateAllUi();
             }
 
             if (System.IO.File.Exists(triggerFile))
@@ -282,6 +311,14 @@ public partial class App : System.Windows.Application
                 }
             }
         };
+
+        if (isTogglePerspectiveArg)
+        {
+            _service.State.Perspective.Enabled = !_service.State.Perspective.Enabled;
+            _service.SaveState();
+            _perspectiveService?.SyncHookState();
+            _mainWindow.PopulateAllUi();
+        }
 
         if (isOrganizeArg || System.IO.File.Exists(triggerFile))
         {
@@ -985,6 +1022,40 @@ public partial class App : System.Windows.Application
             });
         menu.Items.Add(toggleIconsItem);
 
+        // Toggle Ultrawide Side Perspectives
+        var perspectiveToggleItem = new Forms.ToolStripMenuItem("Enable Ultrawide Side Perspectives")
+        {
+            Checked = _service.State.Perspective.Enabled
+        };
+        perspectiveToggleItem.Click += (_, _) =>
+        {
+            Dispatcher.Invoke(() =>
+            {
+                _service.State.Perspective.Enabled = !_service.State.Perspective.Enabled;
+                _service.SaveState();
+                _perspectiveService?.SyncHookState();
+                _mainWindow.PopulateAllUi();
+            });
+        };
+        menu.Items.Add(perspectiveToggleItem);
+
+        if (_perspectiveService != null && _perspectiveService.ScaledWindowCount > 0)
+        {
+            var restoreScaledItem = new Forms.ToolStripMenuItem(
+                $"Restore Scaled Perspective Windows ({_perspectiveService.ScaledWindowCount})",
+                null,
+                (_, _) =>
+                {
+                    Dispatcher.Invoke(() =>
+                    {
+                        _perspectiveService.RestoreAllScaledWindows();
+                        _mainWindow.PopulateAllUi();
+                        RebuildTrayContextMenu();
+                    });
+                });
+            menu.Items.Add(restoreScaledItem);
+        }
+
         menu.Items.Add(new Forms.ToolStripSeparator());
 
         // Profiles submenu
@@ -1155,6 +1226,7 @@ public partial class App : System.Windows.Application
         SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
         SystemEvents.SessionSwitch -= OnSessionSwitch;
         _displaySettleTimer?.Stop();
+        _perspectiveService?.Dispose();
         _desktopHook?.Dispose();
 
         foreach (var win in _zoneWindows.Values.ToList())

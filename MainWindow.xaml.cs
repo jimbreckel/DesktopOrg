@@ -16,6 +16,7 @@ namespace MyReDesk;
 public partial class MainWindow : Window
 {
     private readonly DeskManagerService _service;
+    private UltrawidePerspectiveService? _perspectiveService;
     private bool _isPopulatingUi;
     private List<DesktopIconItem> _cachedDesktopIcons = new();
 
@@ -28,14 +29,25 @@ public partial class MainWindow : Window
     private int _dragStartW;
     private int _dragStartH;
 
-    public MainWindow(DeskManagerService service)
+    public MainWindow(DeskManagerService service, UltrawidePerspectiveService? perspectiveService = null)
     {
         InitializeComponent();
         _service = service;
+        _perspectiveService = perspectiveService;
+        if (_perspectiveService != null)
+        {
+            _perspectiveService.ScaledWindowsChanged += () => Dispatcher.InvokeAsync(UpdatePerspectiveSummaryUi);
+        }
 
         _service.StateChanged += OnServiceStateChanged;
         Loaded += MainWindow_Loaded;
         Closing += MainWindow_Closing;
+    }
+
+    public void AttachPerspectiveService(UltrawidePerspectiveService perspectiveService)
+    {
+        _perspectiveService = perspectiveService;
+        _perspectiveService.ScaledWindowsChanged += () => Dispatcher.InvokeAsync(UpdatePerspectiveSummaryUi);
     }
 
     private void MainWindow_Loaded(object sender, RoutedEventArgs e)
@@ -65,12 +77,14 @@ public partial class MainWindow : Window
                     bool startupEnabled = _service.IsRunAtStartupEnabled();
                     if (TopRunAtStartupCheck != null) TopRunAtStartupCheck.IsChecked = startupEnabled;
                     if (RunAtStartupCheck != null) RunAtStartupCheck.IsChecked = startupEnabled;
+                    if (PerspectiveEnabledCheck != null) PerspectiveEnabledCheck.IsChecked = _service.State.Perspective.Enabled;
                 }
                 finally
                 {
                     _isPopulatingUi = false;
                 }
                 UpdateLockButtonUi();
+                UpdatePerspectiveSummaryUi();
                 DrawMainScreenGrid();
             }
         });
@@ -155,6 +169,7 @@ public partial class MainWindow : Window
             {
                 VersionBadgeText.Text = $"v{UpdateService.GetCurrentVersionText()}";
             }
+            PopulatePerspectiveUi(monitors);
             LiveDesktopHookCheck.IsChecked = _service.State.AutoArrangeOnDesktopChange;
             AutoRestoreMonitorsCheck.IsChecked = _service.State.AutoRestoreOnDisplayChange;
             bool startupEnabled = _service.IsRunAtStartupEnabled();
@@ -320,6 +335,80 @@ public partial class MainWindow : Window
         }
 
         var activeTarget = _service.GetTargetMonitor();
+
+        // Draw Ultrawide Side Perspective wing bands on preview canvas if active for this monitor
+        var pCfg = _service.State.Perspective;
+        if (pCfg.Enabled && _perspectiveService != null)
+        {
+            var pMons = _perspectiveService.GetActivePerspectiveMonitors();
+            bool isTargetPerspective = pMons.Any(m =>
+                string.Equals(m.DeviceName, activeTarget.DeviceName, StringComparison.OrdinalIgnoreCase));
+            if (isTargetPerspective)
+            {
+                double wingW = canvasW * (Math.Clamp(pCfg.SideZoneWidthPercent, 15, 45) / 100.0);
+                var leftGrad = new LinearGradientBrush(
+                    Color.FromArgb(65, 0x3B, 0x82, 0xF6),
+                    Color.FromArgb(8, 0x3B, 0x82, 0xF6),
+                    new Point(0, 0.5),
+                    new Point(1, 0.5));
+                var rightGrad = new LinearGradientBrush(
+                    Color.FromArgb(8, 0x3B, 0x82, 0xF6),
+                    Color.FromArgb(65, 0x3B, 0x82, 0xF6),
+                    new Point(0, 0.5),
+                    new Point(1, 0.5));
+
+                var leftBand = new Rectangle { Width = wingW, Height = canvasH, Fill = leftGrad, IsHitTestVisible = false };
+                Canvas.SetLeft(leftBand, 0);
+                Canvas.SetTop(leftBand, 0);
+                GridPreviewCanvas.Children.Add(leftBand);
+
+                var rightBand = new Rectangle { Width = wingW, Height = canvasH, Fill = rightGrad, IsHitTestVisible = false };
+                Canvas.SetLeft(rightBand, canvasW - wingW);
+                Canvas.SetTop(rightBand, 0);
+                GridPreviewCanvas.Children.Add(rightBand);
+
+                var horizonStroke = new SolidColorBrush(Color.FromArgb(160, 0x25, 0x63, 0xEB));
+                GridPreviewCanvas.Children.Add(new Line
+                {
+                    X1 = wingW, Y1 = 0, X2 = wingW, Y2 = canvasH,
+                    Stroke = horizonStroke, StrokeThickness = 1.4,
+                    StrokeDashArray = new DoubleCollection { 4, 3 },
+                    IsHitTestVisible = false
+                });
+                GridPreviewCanvas.Children.Add(new Line
+                {
+                    X1 = canvasW - wingW, Y1 = 0, X2 = canvasW - wingW, Y2 = canvasH,
+                    Stroke = horizonStroke, StrokeThickness = 1.4,
+                    StrokeDashArray = new DoubleCollection { 4, 3 },
+                    IsHitTestVisible = false
+                });
+
+                var leftTag = new TextBlock
+                {
+                    Text = $"{pCfg.MinScalePercent}% ← 100%",
+                    FontSize = 10,
+                    FontWeight = FontWeights.SemiBold,
+                    Foreground = new SolidColorBrush(Color.FromRgb(0x1D, 0x4E, 0xD8)),
+                    IsHitTestVisible = false
+                };
+                Canvas.SetLeft(leftTag, 6);
+                Canvas.SetTop(leftTag, canvasH - 18);
+                GridPreviewCanvas.Children.Add(leftTag);
+
+                var rightTag = new TextBlock
+                {
+                    Text = $"100% → {pCfg.MinScalePercent}%",
+                    FontSize = 10,
+                    FontWeight = FontWeights.SemiBold,
+                    Foreground = new SolidColorBrush(Color.FromRgb(0x1D, 0x4E, 0xD8)),
+                    IsHitTestVisible = false
+                };
+                Canvas.SetLeft(rightTag, Math.Max(6, canvasW - 78));
+                Canvas.SetTop(rightTag, canvasH - 18);
+                GridPreviewCanvas.Children.Add(rightTag);
+            }
+        }
+
         var areasOnTarget = _service.State.CustomAreas
             .Where(a => a.IsVisible &&
                         (string.Equals(a.MonitorDeviceName, activeTarget.DeviceName, StringComparison.OrdinalIgnoreCase) ||
@@ -1458,6 +1547,181 @@ public partial class MainWindow : Window
         {
             StatusText.Text = text;
         }
+    }
+
+    private void PopulatePerspectiveUi(List<MonitorInfo> connectedMonitors)
+    {
+        var pCfg = _service.State.Perspective;
+        if (PerspectiveEnabledCheck != null)
+            PerspectiveEnabledCheck.IsChecked = pCfg.Enabled;
+
+        if (PerspectiveMonitorCombo != null)
+        {
+            PerspectiveMonitorCombo.Items.Clear();
+            var autoItem = new ComboBoxItem
+            {
+                Content = "Auto-Detect Ultrawide Monitors (21:9 / 32:9)",
+                Tag = "AUTO"
+            };
+            PerspectiveMonitorCombo.Items.Add(autoItem);
+
+            ComboBoxItem? selected = autoItem;
+            foreach (var mon in connectedMonitors)
+            {
+                string uwBadge = UltrawidePerspectiveService.IsUltrawideMonitor(mon) ? " [Ultrawide]" : string.Empty;
+                var cbi = new ComboBoxItem
+                {
+                    Content = mon.FriendlyName + uwBadge,
+                    Tag = mon
+                };
+                PerspectiveMonitorCombo.Items.Add(cbi);
+
+                if (string.Equals(pCfg.MonitorMode, "SpecificMonitor", StringComparison.OrdinalIgnoreCase))
+                {
+                    if ((!string.IsNullOrWhiteSpace(pCfg.TargetMonitorStableId) &&
+                         string.Equals(pCfg.TargetMonitorStableId, mon.StableId, StringComparison.OrdinalIgnoreCase)) ||
+                        (!string.IsNullOrWhiteSpace(pCfg.TargetMonitorDeviceName) &&
+                         string.Equals(pCfg.TargetMonitorDeviceName, mon.DeviceName, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        selected = cbi;
+                    }
+                }
+            }
+            PerspectiveMonitorCombo.SelectedItem = selected;
+        }
+
+        if (PerspectiveZoneWidthSlider != null)
+        {
+            PerspectiveZoneWidthSlider.Value = Math.Clamp(pCfg.SideZoneWidthPercent, 15, 45);
+        }
+        if (PerspectiveZoneWidthValueText != null)
+        {
+            PerspectiveZoneWidthValueText.Text = $"{Math.Clamp(pCfg.SideZoneWidthPercent, 15, 45)}%";
+        }
+
+        if (PerspectiveMinScaleSlider != null)
+        {
+            PerspectiveMinScaleSlider.Value = Math.Clamp(pCfg.MinScalePercent, 25, 80);
+        }
+        if (PerspectiveMinScaleValueText != null)
+        {
+            PerspectiveMinScaleValueText.Text = $"{Math.Clamp(pCfg.MinScalePercent, 25, 80)}%";
+        }
+
+        if (PerspectiveCurveCombo != null)
+        {
+            SelectComboByTag(PerspectiveCurveCombo, string.IsNullOrWhiteSpace(pCfg.CurveMode) ? "Smooth" : pCfg.CurveMode);
+        }
+
+        if (PerspectiveShowGuidesCheck != null)
+        {
+            PerspectiveShowGuidesCheck.IsChecked = pCfg.ShowGuidesWhileDragging;
+        }
+
+        UpdatePerspectiveSummaryUi();
+    }
+
+    private void UpdatePerspectiveSummaryUi()
+    {
+        if (PerspectiveDetectedInfoText == null) return;
+
+        var pCfg = _service.State.Perspective;
+        var activeMons = _perspectiveService?.GetActivePerspectiveMonitors() ?? new List<MonitorInfo>();
+        string monDesc = activeMons.Count > 0
+            ? string.Join(", ", activeMons.Select(m => m.FriendlyName))
+            : "No monitor detected";
+
+        int scaledCount = _perspectiveService?.ScaledWindowCount ?? 0;
+        string scaledSuffix = scaledCount > 0 ? $" • {scaledCount} window(s) currently scaled" : string.Empty;
+
+        PerspectiveDetectedInfoText.Text = pCfg.Enabled
+            ? $"Active on: {monDesc} • Wings: {pCfg.SideZoneWidthPercent}% each side (100% → {pCfg.MinScalePercent}%){scaledSuffix}"
+            : $"Target when switched ON: {monDesc} • Taskbar is never affected.";
+
+        if (RestorePerspectiveWindowsBtn != null)
+        {
+            RestorePerspectiveWindowsBtn.Content = scaledCount > 0
+                ? $"Restore Scaled ({scaledCount})"
+                : "Restore Scaled Windows";
+        }
+    }
+
+    private void PerspectiveEnabledCheck_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_isPopulatingUi) return;
+
+        bool enabled = PerspectiveEnabledCheck.IsChecked == true;
+        _service.State.Perspective.Enabled = enabled;
+        _service.SaveState();
+        _perspectiveService?.SyncHookState();
+        UpdatePerspectiveSummaryUi();
+        DrawMainScreenGrid();
+
+        StatusText.Text = enabled
+            ? "Ultrawide Side Perspectives ON — drag any window toward the left or right edge of your ultrawide monitor to smoothly shrink it!"
+            : "Ultrawide Side Perspectives OFF — restored any scaled windows back to 100% original size.";
+    }
+
+    private void PerspectiveSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_isPopulatingUi) return;
+
+        int zonePct = (int)Math.Round(PerspectiveZoneWidthSlider?.Value ?? 25);
+        int minPct = (int)Math.Round(PerspectiveMinScaleSlider?.Value ?? 45);
+
+        if (PerspectiveZoneWidthValueText != null)
+            PerspectiveZoneWidthValueText.Text = $"{zonePct}%";
+        if (PerspectiveMinScaleValueText != null)
+            PerspectiveMinScaleValueText.Text = $"{minPct}%";
+
+        _service.State.Perspective.SideZoneWidthPercent = zonePct;
+        _service.State.Perspective.MinScalePercent = minPct;
+        _service.SaveState();
+        UpdatePerspectiveSummaryUi();
+        DrawMainScreenGrid();
+    }
+
+    private void PerspectiveOption_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_isPopulatingUi) return;
+
+        var pCfg = _service.State.Perspective;
+        if (PerspectiveMonitorCombo?.SelectedItem is ComboBoxItem monItem)
+        {
+            if (monItem.Tag is MonitorInfo selectedMon)
+            {
+                pCfg.MonitorMode = "SpecificMonitor";
+                pCfg.TargetMonitorStableId = selectedMon.StableId;
+                pCfg.TargetMonitorDeviceName = selectedMon.DeviceName;
+            }
+            else
+            {
+                pCfg.MonitorMode = "AutoUltrawide";
+            }
+        }
+
+        if (PerspectiveCurveCombo?.SelectedItem is ComboBoxItem curveItem && curveItem.Tag is string curveMode)
+        {
+            pCfg.CurveMode = curveMode;
+        }
+
+        if (PerspectiveShowGuidesCheck != null)
+        {
+            pCfg.ShowGuidesWhileDragging = PerspectiveShowGuidesCheck.IsChecked == true;
+        }
+
+        _service.SaveState();
+        UpdatePerspectiveSummaryUi();
+        DrawMainScreenGrid();
+    }
+
+    private void RestorePerspectiveWindowsBtn_Click(object sender, RoutedEventArgs e)
+    {
+        int count = _perspectiveService?.RestoreAllScaledWindows() ?? 0;
+        UpdatePerspectiveSummaryUi();
+        StatusText.Text = count > 0
+            ? $"Restored {count} scaled side-perspective window(s) back to 100% original size."
+            : "No windows are currently scaled by Side Perspectives.";
     }
 
     private void ProfileCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
