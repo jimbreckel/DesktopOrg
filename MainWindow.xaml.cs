@@ -155,6 +155,7 @@ public partial class MainWindow : Window
             {
                 VersionBadgeText.Text = $"v{UpdateService.GetCurrentVersionText()}";
             }
+            PopulateSmallScreenUi();
             LiveDesktopHookCheck.IsChecked = _service.State.AutoArrangeOnDesktopChange;
             AutoRestoreMonitorsCheck.IsChecked = _service.State.AutoRestoreOnDisplayChange;
             bool startupEnabled = _service.IsRunAtStartupEnabled();
@@ -1457,6 +1458,162 @@ public partial class MainWindow : Window
         if (StatusText != null)
         {
             StatusText.Text = text;
+        }
+    }
+
+    private void PopulateSmallScreenUi()
+    {
+        var ss = _service.State.SmallScreen;
+        if (SmallScreenTriggerCombo != null)
+            SelectComboByTag(SmallScreenTriggerCombo, string.IsNullOrWhiteSpace(ss.TriggerMode) ? "AutoSingleSmallScreen" : ss.TriggerMode);
+
+        if (SmallAutoIconsCheck != null)
+            SmallAutoIconsCheck.IsChecked = ss.AutoSmallIcons;
+
+        if (SmallIconSizeCombo != null)
+            SelectComboByTag(SmallIconSizeCombo, ss.SmallIconSizePx.ToString());
+
+        if (SmallZeroGapCheck != null)
+            SmallZeroGapCheck.IsChecked = ss.CompactZeroGapColumns;
+
+        if (SmallRollUpDrawersCheck != null)
+            SmallRollUpDrawersCheck.IsChecked = ss.ShowRollUpDrawers;
+
+        if (SmallDrawerHoverCheck != null)
+            SmallDrawerHoverCheck.IsChecked = ss.ExpandDrawersOnHover;
+
+        if (SmallAutoHideIconsCheck != null)
+            SmallAutoHideIconsCheck.IsChecked = ss.AutoHideNativeIconsWithDrawers;
+
+        if (SmallDoubleClickHideCheck != null)
+            SmallDoubleClickHideCheck.IsChecked = ss.DoubleClickDesktopToToggleIcons;
+
+        if (SmallAutoStackFilesCheck != null)
+            SmallAutoStackFilesCheck.IsChecked = ss.AutoStackRepeatedFiles;
+
+        var primaryRule = ss.StackRules.FirstOrDefault();
+        if (primaryRule != null)
+        {
+            if (StackPatternBox != null) StackPatternBox.Text = primaryRule.Pattern;
+            if (StackFolderBox != null) StackFolderBox.Text = primaryRule.TargetFolderName;
+        }
+
+        UpdateSmallScreenStatusBadge();
+    }
+
+    public void UpdateSmallScreenStatusBadge()
+    {
+        if (SmallScreenStatusText == null) return;
+
+        bool isSmallActive = _service.IsSmallScreenEnvironment();
+        var ss = _service.State.SmallScreen;
+        var mon = _service.GetTargetMonitor();
+        string dockedBackup = ss.DockedIconSizePx > 0 ? $"{ss.DockedIconSizePx}px" : "48px";
+
+        if (isSmallActive)
+        {
+            var activeFeatures = new List<string>();
+            if (ss.AutoSmallIcons) activeFeatures.Add($"Small Icons ({ss.SmallIconSizePx}px; restores {dockedBackup} when docked)");
+            if (ss.ShowRollUpDrawers) activeFeatures.Add("Roll-Up Drawers");
+            if (ss.DoubleClickDesktopToToggleIcons) activeFeatures.Add("Double-Click Hide");
+            if (ss.AutoStackRepeatedFiles) activeFeatures.Add("Auto-Group Files");
+
+            string summary = activeFeatures.Count > 0 ? string.Join(" + ", activeFeatures) : "No laptop options enabled";
+            SmallScreenStatusText.Text = $"✓ Active on {mon.Width}×{mon.Height} screen — {summary}";
+        }
+        else
+        {
+            SmallScreenStatusText.Text = $"Standby (Docked / Large Display Setup — activates automatically on single laptop screen < 2560px)";
+        }
+    }
+
+    private void SmallScreenOption_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_isPopulatingUi) return;
+
+        var ss = _service.State.SmallScreen;
+        if (SmallScreenTriggerCombo?.SelectedItem is ComboBoxItem trigItem && trigItem.Tag is string trig)
+            ss.TriggerMode = trig;
+
+        ss.AutoSmallIcons = SmallAutoIconsCheck?.IsChecked == true;
+        if (SmallIconSizeCombo?.SelectedItem is ComboBoxItem szItem &&
+            szItem.Tag is string szStr &&
+            int.TryParse(szStr, out int szVal))
+        {
+            ss.SmallIconSizePx = szVal;
+        }
+        ss.CompactZeroGapColumns = SmallZeroGapCheck?.IsChecked == true;
+
+        ss.ShowRollUpDrawers = SmallRollUpDrawersCheck?.IsChecked == true;
+        ss.ExpandDrawersOnHover = SmallDrawerHoverCheck?.IsChecked == true;
+        ss.AutoHideNativeIconsWithDrawers = SmallAutoHideIconsCheck?.IsChecked == true;
+
+        ss.DoubleClickDesktopToToggleIcons = SmallDoubleClickHideCheck?.IsChecked == true;
+        ss.AutoStackRepeatedFiles = SmallAutoStackFilesCheck?.IsChecked == true;
+
+        bool iconSizeChanged = _service.SyncSmallScreenEnvironmentPolicies();
+        _service.SaveState();
+
+        if (iconSizeChanged)
+        {
+            _service.ApplyAndSaveChange();
+            RefreshDesktopIconsCache();
+        }
+        else
+        {
+            _service.ApplyAreaBackgrounds();
+        }
+
+        UpdateSmallScreenStatusBadge();
+        DrawMainScreenGrid();
+        StatusText.Text = "Updated Small Screen & Laptop Mode settings.";
+    }
+
+    private void StackRuleBox_LostFocus(object sender, RoutedEventArgs e)
+    {
+        if (_isPopulatingUi) return;
+        var ss = _service.State.SmallScreen;
+        if (ss.StackRules.Count == 0)
+        {
+            ss.StackRules.Add(new FileStackRule());
+        }
+        ss.StackRules[0].Pattern = string.IsNullOrWhiteSpace(StackPatternBox?.Text) ? "sync_log*" : StackPatternBox.Text.Trim();
+        ss.StackRules[0].TargetFolderName = string.IsNullOrWhiteSpace(StackFolderBox?.Text) ? "Sync Logs" : StackFolderBox.Text.Trim();
+        ss.StackRules[0].Enabled = true;
+        _service.SaveState();
+    }
+
+    private void StackFilesNowBtn_Click(object sender, RoutedEventArgs e)
+    {
+        StackRuleBox_LostFocus(sender, e);
+        int moved = _service.StackRepeatedDesktopFilesNow();
+        if (moved > 0)
+        {
+            _service.ApplyAndSaveChange();
+            RefreshDesktopIconsCache();
+            PopulateAllUi();
+            StatusText.Text = $"Grouped {moved} matching desktop file(s) into '{_service.State.SmallScreen.StackRules[0].TargetFolderName}' and re-organized desktop!";
+        }
+        else
+        {
+            StatusText.Text = "No top-level desktop files matched the grouping pattern (requires at least 3 matching files).";
+        }
+    }
+
+    private void UnpackFilesNowBtn_Click(object sender, RoutedEventArgs e)
+    {
+        StackRuleBox_LostFocus(sender, e);
+        int unpacked = _service.UnpackStackedDesktopFoldersNow();
+        if (unpacked > 0)
+        {
+            _service.ApplyAndSaveChange();
+            RefreshDesktopIconsCache();
+            PopulateAllUi();
+            StatusText.Text = $"Unpacked {unpacked} file(s) back onto the Desktop and re-organized!";
+        }
+        else
+        {
+            StatusText.Text = "No grouped subfolder files found to unpack.";
         }
     }
 

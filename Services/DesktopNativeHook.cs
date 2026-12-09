@@ -122,6 +122,33 @@ public class DesktopNativeHook : IDisposable
     [DllImport("user32.dll")]
     private static extern short GetAsyncKeyState(int vKey);
 
+    private const int WH_MOUSE_LL = 14;
+    private const int WM_LBUTTONDOWN = 0x0201;
+
+    private delegate IntPtr LowLevelMouseProc(int nCode, IntPtr wParam, IntPtr lParam);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MSLLHOOKSTRUCT
+    {
+        public POINT pt;
+        public uint mouseData;
+        public uint flags;
+        public uint time;
+        public IntPtr dwExtraInfo;
+    }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern IntPtr SetWindowsHookEx(int idHook, LowLevelMouseProc lpfn, IntPtr hMod, uint dwThreadId);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool UnhookWindowsHookEx(IntPtr hhk);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr CallNextHookEx(IntPtr hhk, int nCode, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetDoubleClickTime();
+
     #endregion
 
     private readonly DeskManagerService _service;
@@ -135,13 +162,22 @@ public class DesktopNativeHook : IDisposable
     private bool _isApplyingArrangement;
     public bool IsPausedForSessionOrDisplay { get; set; }
 
+    private readonly LowLevelMouseProc _mouseHookProc;
+    private IntPtr _mouseHookHandle;
+    private DateTime _lastEmptyDesktopClickTime = DateTime.MinValue;
+    private POINT _lastEmptyDesktopClickPt;
+    public event Action? DesktopIconsVisibilityToggled;
+
     public DesktopNativeHook(DeskManagerService service)
     {
         _service = service;
+        _mouseHookProc = OnLowLevelMouse;
         _service.InternalChangeCompleted += NotifyInternalArrangementCompleted;
+        _service.StateChanged += SyncDoubleClickHookState;
 
         CaptureBaselineIconPositions();
         SetupFileSystemWatchers();
+        SyncDoubleClickHookState();
 
         // Poll every 350ms to detect when the user drags & drops an icon on the Windows Desktop
         _desktopPollTimer = new DispatcherTimer
@@ -917,8 +953,79 @@ public class DesktopNativeHook : IDisposable
 
     #endregion
 
+    public void SyncDoubleClickHookState()
+    {
+        bool wantHook = _service.State.SmallScreen.DoubleClickDesktopToToggleIcons;
+        if (wantHook && _mouseHookHandle == IntPtr.Zero)
+        {
+            _mouseHookHandle = SetWindowsHookEx(WH_MOUSE_LL, _mouseHookProc, IntPtr.Zero, 0);
+        }
+        else if (!wantHook && _mouseHookHandle != IntPtr.Zero)
+        {
+            UnhookWindowsHookEx(_mouseHookHandle);
+            _mouseHookHandle = IntPtr.Zero;
+        }
+    }
+
+    private IntPtr OnLowLevelMouse(int nCode, IntPtr wParam, IntPtr lParam)
+    {
+        if (nCode >= 0 && wParam == (IntPtr)WM_LBUTTONDOWN && _service.State.SmallScreen.DoubleClickDesktopToToggleIcons)
+        {
+            try
+            {
+                var info = Marshal.PtrToStructure<MSLLHOOKSTRUCT>(lParam);
+                var now = DateTime.UtcNow;
+                uint maxDblMs = Math.Clamp(GetDoubleClickTime(), 200u, 900u);
+                bool withinTime = (now - _lastEmptyDesktopClickTime).TotalMilliseconds <= maxDblMs;
+                bool withinDist = Math.Abs(info.pt.X - _lastEmptyDesktopClickPt.X) <= 8 &&
+                                  Math.Abs(info.pt.Y - _lastEmptyDesktopClickPt.Y) <= 8;
+
+                if (withinTime && withinDist)
+                {
+                    _lastEmptyDesktopClickTime = DateTime.MinValue;
+                    var ptCopy = info.pt;
+                    System.Windows.Application.Current?.Dispatcher.InvokeAsync(() =>
+                    {
+                        var cached = _service.State.MonitorCaches.Values
+                            .SelectMany(c => c.AppShortcuts.Concat(c.FoldersAndFiles).Concat(c.WebLinks))
+                            .Concat(_service.State.CustomAreas.SelectMany(a => a.CachedItems))
+                            .ToList();
+
+                        if (DesktopInterop.IsPointOnEmptyDesktopWallpaper(
+                                ptCopy.X,
+                                ptCopy.Y,
+                                cached.Count > 0 ? cached : null,
+                                _service.State.CellWidthPx,
+                                _service.State.CellHeightPx))
+                        {
+                            DesktopInterop.SetDesktopIconsVisible(!DesktopInterop.AreDesktopIconsVisible());
+                            DesktopIconsVisibilityToggled?.Invoke();
+                        }
+                    });
+                }
+                else
+                {
+                    _lastEmptyDesktopClickTime = now;
+                    _lastEmptyDesktopClickPt = info.pt;
+                }
+            }
+            catch
+            {
+                // Never block mouse hook chain
+            }
+        }
+
+        return CallNextHookEx(_mouseHookHandle, nCode, wParam, lParam);
+    }
+
     public void Dispose()
     {
+        _service.StateChanged -= SyncDoubleClickHookState;
+        if (_mouseHookHandle != IntPtr.Zero)
+        {
+            UnhookWindowsHookEx(_mouseHookHandle);
+            _mouseHookHandle = IntPtr.Zero;
+        }
         _desktopPollTimer.Stop();
         _userDesktopWatcher?.Dispose();
         _publicDesktopWatcher?.Dispose();

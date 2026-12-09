@@ -36,6 +36,7 @@ public partial class App : System.Windows.Application
     private MainWindow _mainWindow = null!;
     private Forms.NotifyIcon? _trayIcon;
     private readonly Dictionary<string, DeskZoneWindow> _zoneWindows = new();
+    private LaptopDrawerBarWindow? _laptopDrawerWindow;
     private System.Windows.Threading.DispatcherTimer? _keepAliveOverlayTimer;
     private System.Windows.Threading.DispatcherTimer? _displaySettleTimer;
     private string _lastVirtualDesktopId = string.Empty;
@@ -192,11 +193,20 @@ public partial class App : System.Windows.Application
 
         _service = new DeskManagerService();
         _service.AreasChanged += SyncOverlayWindows;
-        _service.StateChanged += RebuildTrayContextMenu;
+        _service.StateChanged += OnServiceStateChanged;
 
-        // Refresh monitor caches with the fixed coordinate origins so menus and preview dots are immediately 100% accurate
-        _service.RefreshMonitorCachesFromCurrentDesktop();
-        _service.SaveState();
+        // Apply Small Screen / Laptop Mode icon sizing on startup if undocked on a single small display
+        bool startupIconSizeChanged = _service.SyncSmallScreenEnvironmentPolicies();
+        if (startupIconSizeChanged)
+        {
+            _service.ApplyAndSaveChange();
+        }
+        else
+        {
+            // Refresh monitor caches with the fixed coordinate origins so menus and preview dots are immediately 100% accurate
+            _service.RefreshMonitorCachesFromCurrentDesktop();
+            _service.SaveState();
+        }
 
         if (_service.State.UseDesktopContextMenu)
         {
@@ -204,6 +214,15 @@ public partial class App : System.Windows.Application
         }
 
         _desktopHook = new DesktopNativeHook(_service);
+        _desktopHook.DesktopIconsVisibilityToggled += () =>
+        {
+            _laptopDrawerWindow?.RefreshDrawerContents();
+            RebuildTrayContextMenu();
+        };
+        if (startupIconSizeChanged)
+        {
+            _desktopHook.CaptureBaselineIconPositions();
+        }
 
         _mainWindow = new MainWindow(_service);
         MainWindow = _mainWindow;
@@ -235,6 +254,7 @@ public partial class App : System.Windows.Application
                     win.EnsureVisibleOnDesktop();
                 }
             }
+            _laptopDrawerWindow?.EnsureVisibleOnDesktop();
 
             if (System.IO.File.Exists(triggerFile))
             {
@@ -797,8 +817,44 @@ public partial class App : System.Windows.Application
 
     #region Live Desktop Gray Area Windows Sync
 
+    private void OnServiceStateChanged()
+    {
+        SyncLaptopDrawerWindow();
+        RebuildTrayContextMenu();
+    }
+
+    private void SyncLaptopDrawerWindow()
+    {
+        Dispatcher.Invoke(() =>
+        {
+            bool shouldShowDrawer = _service.IsSmallScreenEnvironment() && _service.State.SmallScreen.ShowRollUpDrawers;
+            if (!shouldShowDrawer)
+            {
+                if (_laptopDrawerWindow != null)
+                {
+                    _laptopDrawerWindow.Close();
+                    _laptopDrawerWindow = null;
+                }
+                return;
+            }
+
+            if (_laptopDrawerWindow == null)
+            {
+                _laptopDrawerWindow = new LaptopDrawerBarWindow(_service);
+                _laptopDrawerWindow.IconsVisibilityChanged += RebuildTrayContextMenu;
+                _laptopDrawerWindow.Show();
+            }
+            else
+            {
+                _laptopDrawerWindow.PositionTopRightOnMonitor();
+                _laptopDrawerWindow.RefreshDrawerContents();
+            }
+        });
+    }
+
     private void SyncOverlayWindows()
     {
+        SyncLaptopDrawerWindow();
         Dispatcher.Invoke(() =>
         {
             string mode = _service.State.AreaBackgroundMode;
@@ -985,6 +1041,78 @@ public partial class App : System.Windows.Application
             });
         menu.Items.Add(toggleIconsItem);
 
+        // Small Screen / Laptop Mode Quick Submenu
+        var smallScreenMenu = new Forms.ToolStripMenuItem(
+            _service.IsSmallScreenEnvironment() ? "Laptop / Small Screen Mode (Active)" : "Laptop / Small Screen Mode");
+
+        var ssAutoSmallItem = new Forms.ToolStripMenuItem("1. Auto-Small Native Icons (32px on Laptop)")
+        {
+            Checked = _service.State.SmallScreen.AutoSmallIcons
+        };
+        ssAutoSmallItem.Click += (_, _) =>
+        {
+            Dispatcher.Invoke(() =>
+            {
+                _service.State.SmallScreen.AutoSmallIcons = !_service.State.SmallScreen.AutoSmallIcons;
+                if (_service.SyncSmallScreenEnvironmentPolicies())
+                {
+                    _service.ApplyAndSaveChange();
+                }
+                _service.SaveState();
+                _mainWindow.RefreshDesktopIconsCache();
+                _mainWindow.PopulateAllUi();
+            });
+        };
+        smallScreenMenu.DropDownItems.Add(ssAutoSmallItem);
+
+        var ssDrawersItem = new Forms.ToolStripMenuItem("2. Roll-Up Desktop Drawers (Top-Right)")
+        {
+            Checked = _service.State.SmallScreen.ShowRollUpDrawers
+        };
+        ssDrawersItem.Click += (_, _) =>
+        {
+            Dispatcher.Invoke(() =>
+            {
+                _service.State.SmallScreen.ShowRollUpDrawers = !_service.State.SmallScreen.ShowRollUpDrawers;
+                _service.SyncSmallScreenEnvironmentPolicies();
+                _service.SaveState();
+                _mainWindow.PopulateAllUi();
+            });
+        };
+        smallScreenMenu.DropDownItems.Add(ssDrawersItem);
+
+        var ssDblClickItem = new Forms.ToolStripMenuItem("3. Double-Click Empty Desktop to Hide/Show Icons")
+        {
+            Checked = _service.State.SmallScreen.DoubleClickDesktopToToggleIcons
+        };
+        ssDblClickItem.Click += (_, _) =>
+        {
+            Dispatcher.Invoke(() =>
+            {
+                _service.State.SmallScreen.DoubleClickDesktopToToggleIcons = !_service.State.SmallScreen.DoubleClickDesktopToToggleIcons;
+                _service.SaveState();
+                _mainWindow.PopulateAllUi();
+            });
+        };
+        smallScreenMenu.DropDownItems.Add(ssDblClickItem);
+
+        var ssAutoStackItem = new Forms.ToolStripMenuItem("4. Auto-Group Repeated Files (e.g. sync_log*)")
+        {
+            Checked = _service.State.SmallScreen.AutoStackRepeatedFiles
+        };
+        ssAutoStackItem.Click += (_, _) =>
+        {
+            Dispatcher.Invoke(() =>
+            {
+                _service.State.SmallScreen.AutoStackRepeatedFiles = !_service.State.SmallScreen.AutoStackRepeatedFiles;
+                _service.SaveState();
+                _mainWindow.PopulateAllUi();
+            });
+        };
+        smallScreenMenu.DropDownItems.Add(ssAutoStackItem);
+
+        menu.Items.Add(smallScreenMenu);
+
         menu.Items.Add(new Forms.ToolStripSeparator());
 
         // Profiles submenu
@@ -1162,6 +1290,12 @@ public partial class App : System.Windows.Application
             win.Close();
         }
         _zoneWindows.Clear();
+
+        if (_laptopDrawerWindow != null)
+        {
+            _laptopDrawerWindow.Close();
+            _laptopDrawerWindow = null;
+        }
 
         if (_trayIcon != null)
         {
