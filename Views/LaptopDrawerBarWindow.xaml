@@ -8,7 +8,7 @@
         ShowInTaskbar="False"
         Topmost="False"
         ResizeMode="NoResize"
-        Width="448"
+        Width="528"
         SizeToContent="Height"
         Deactivated="Window_Deactivated"
         MouseLeave="Window_MouseLeave">
@@ -103,7 +103,7 @@
                                VerticalAlignment="Center"/>
                 </Border>
 
-                <!-- 3 Roll-Up Category Tabs -->
+                <!-- 4 Roll-Up Category Tabs -->
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button x:Name="AppsTabBtn"
                             Style="{StaticResource DrawerTabButton}"
@@ -122,10 +122,22 @@
                             Content="Web (0)"
                             Click="WebTabBtn_Click"
                             MouseEnter="WebTabBtn_MouseEnter"/>
+                    <Button x:Name="PortalsTabBtn"
+                            Style="{StaticResource DrawerTabButton}"
+                            Content="📂 Portals"
+                            Margin="4,0,0,0"
+                            Click="PortalsTabBtn_Click"
+                            MouseEnter="PortalsTabBtn_MouseEnter"/>
                 </StackPanel>
 
-                <!-- Right Action Buttons: Pin & Toggle Native Icons -->
+                <!-- Right Action Buttons: Search, Pin & Toggle Native Icons -->
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,0,0">
+                    <Button x:Name="OpenSpotlightBtn"
+                            Style="{StaticResource IconPillButton}"
+                            Content="🔍"
+                            Margin="0,0,4,0"
+                            Click="OpenSpotlightBtn_Click"
+                            ToolTip="Open Instant Search Spotlight (Ctrl+Alt+Space)"/>
                     <Button x:Name="PinDrawerBtn"
                             Style="{StaticResource IconPillButton}"
                             Content="📌"

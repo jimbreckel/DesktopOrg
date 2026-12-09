@@ -10,6 +10,7 @@ using System.Windows.Media;
 using System.Windows.Shapes;
 using MyReDesk.Models;
 using MyReDesk.Services;
+using Forms = System.Windows.Forms;
 
 namespace MyReDesk;
 
@@ -171,6 +172,7 @@ public partial class MainWindow : Window
             }
             PopulatePerspectiveUi(monitors);
             PopulateSmallScreenUi();
+            PopulateEnhancementsUi();
             LiveDesktopHookCheck.IsChecked = _service.State.AutoArrangeOnDesktopChange;
             AutoRestoreMonitorsCheck.IsChecked = _service.State.AutoRestoreOnDisplayChange;
             bool startupEnabled = _service.IsRunAtStartupEnabled();
@@ -1618,6 +1620,14 @@ public partial class MainWindow : Window
         {
             PerspectiveShowGuidesCheck.IsChecked = pCfg.ShowGuidesWhileDragging;
         }
+        if (PerspectiveAutoStackCheck != null)
+        {
+            PerspectiveAutoStackCheck.IsChecked = pCfg.AutoStackSideWingWindows;
+        }
+        if (PerspectiveCenterSwapCheck != null)
+        {
+            PerspectiveCenterSwapCheck.IsChecked = pCfg.EnableCenterSwapHotkey;
+        }
 
         UpdatePerspectiveSummaryUi();
     }
@@ -1657,6 +1667,7 @@ public partial class MainWindow : Window
         _service.State.Perspective.Enabled = enabled;
         _service.SaveState();
         _perspectiveService?.SyncHookState();
+        (Application.Current as App)?.SyncGlobalHotkeys();
         UpdatePerspectiveSummaryUi();
         DrawMainScreenGrid();
 
@@ -1712,10 +1723,28 @@ public partial class MainWindow : Window
         {
             pCfg.ShowGuidesWhileDragging = PerspectiveShowGuidesCheck.IsChecked == true;
         }
+        if (PerspectiveAutoStackCheck != null)
+        {
+            pCfg.AutoStackSideWingWindows = PerspectiveAutoStackCheck.IsChecked == true;
+        }
+        if (PerspectiveCenterSwapCheck != null)
+        {
+            pCfg.EnableCenterSwapHotkey = PerspectiveCenterSwapCheck.IsChecked == true;
+        }
 
         _service.SaveState();
+        (Application.Current as App)?.SyncGlobalHotkeys();
         UpdatePerspectiveSummaryUi();
         DrawMainScreenGrid();
+    }
+
+    private void SwapPerspectiveCenterBtn_Click(object sender, RoutedEventArgs e)
+    {
+        bool swapped = _perspectiveService?.SwapActiveWingWindowWithCenter() ?? false;
+        UpdatePerspectiveSummaryUi();
+        StatusText.Text = swapped
+            ? "Swapped side-wing window to 100% center focus and parked previous center window in the wing!"
+            : "No scaled side-perspective wing window found to swap with center.";
     }
 
     private void RestorePerspectiveWindowsBtn_Click(object sender, RoutedEventArgs e)
@@ -1880,6 +1909,368 @@ public partial class MainWindow : Window
         else
         {
             StatusText.Text = "No grouped subfolder files found to unpack.";
+        }
+    }
+
+    private void PopulateEnhancementsUi()
+    {
+        _service.EnsureDefaultFolderPortals();
+        var enh = _service.State.Enhancements;
+
+        if (EnableFaviconsCheck != null)
+            EnableFaviconsCheck.IsChecked = enh.EnableWebLinkFavicons;
+
+        if (EnableGlobalSearchCheck != null)
+            EnableGlobalSearchCheck.IsChecked = enh.EnableGlobalSearchHotkey;
+
+        if (GlobalSearchHotkeyCombo != null)
+            SelectComboByTag(GlobalSearchHotkeyCombo, string.IsNullOrWhiteSpace(enh.GlobalSearchHotkeySpec) ? "Ctrl+Alt+Space" : enh.GlobalSearchHotkeySpec);
+
+        if (EnableFolderPortalsCheck != null)
+            EnableFolderPortalsCheck.IsChecked = enh.EnableFolderPortals;
+
+        if (EnableWindowSnapshotsCheck != null)
+            EnableWindowSnapshotsCheck.IsChecked = enh.EnableWindowLayoutSnapshots;
+
+        if (AutoRestoreWindowsDockCheck != null)
+            AutoRestoreWindowsDockCheck.IsChecked = enh.AutoRestoreWindowsOnDock;
+
+        if (EnableAgeSweepCheck != null)
+            EnableAgeSweepCheck.IsChecked = enh.EnableStaleFileAgeSweep;
+
+        if (StaleDaysBox != null)
+            StaleDaysBox.Text = Math.Clamp(enh.StaleFileDaysThreshold, 1, 3650).ToString();
+
+        if (StaleExtensionsBox != null)
+            StaleExtensionsBox.Text = string.IsNullOrWhiteSpace(enh.StaleFileExtensions) ? ".log;.tmp;.bak;.old" : enh.StaleFileExtensions;
+
+        if (StaleFolderBox != null)
+            StaleFolderBox.Text = string.IsNullOrWhiteSpace(enh.StaleArchiveFolderName) ? "Desktop Archive" : enh.StaleArchiveFolderName;
+
+        RebuildFolderPortalsUiList();
+        RebuildWindowSnapshotsUiList();
+    }
+
+    private void RebuildFolderPortalsUiList()
+    {
+        if (FolderPortalsListContainer == null) return;
+        FolderPortalsListContainer.Children.Clear();
+
+        foreach (var portal in _service.State.Enhancements.FolderPortals.ToList())
+        {
+            var rowGrid = new Grid { Margin = new Thickness(0, 0, 0, 4) };
+            rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var cb = new CheckBox
+            {
+                IsChecked = portal.Enabled,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 6, 0),
+                ToolTip = "Enable or disable this Folder Portal"
+            };
+            cb.Checked += (_, _) =>
+            {
+                if (_isPopulatingUi) return;
+                portal.Enabled = true;
+                _service.SaveState();
+                _service.ApplyAreaBackgrounds();
+            };
+            cb.Unchecked += (_, _) =>
+            {
+                if (_isPopulatingUi) return;
+                portal.Enabled = false;
+                _service.SaveState();
+                _service.ApplyAreaBackgrounds();
+            };
+            Grid.SetColumn(cb, 0);
+            rowGrid.Children.Add(cb);
+
+            var label = new TextBlock
+            {
+                Text = $"📂 {portal.Title}  —  {portal.FolderPath}",
+                FontSize = 11.5,
+                Foreground = new SolidColorBrush(Color.FromRgb(0x33, 0x41, 0x55)),
+                VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                ToolTip = portal.FolderPath,
+                Margin = new Thickness(0, 0, 6, 0)
+            };
+            Grid.SetColumn(label, 1);
+            rowGrid.Children.Add(label);
+
+            var openBtn = new Button
+            {
+                Content = "Open ↗",
+                Style = (Style)FindResource("OutlineButton"),
+                Padding = new Thickness(7, 2, 7, 2),
+                FontSize = 10.5,
+                Margin = new Thickness(0, 0, 4, 0),
+                ToolTip = $"Open {portal.FolderPath} in File Explorer"
+            };
+            openBtn.Click += (_, _) =>
+            {
+                if (!string.IsNullOrWhiteSpace(portal.FolderPath))
+                    DesktopInterop.LaunchTarget(portal.FolderPath);
+            };
+            Grid.SetColumn(openBtn, 2);
+            rowGrid.Children.Add(openBtn);
+
+            var delBtn = new Button
+            {
+                Content = "✕",
+                Style = (Style)FindResource("OutlineButton"),
+                Foreground = new SolidColorBrush(Color.FromRgb(0xDC, 0x26, 0x26)),
+                Padding = new Thickness(6, 2, 6, 2),
+                FontSize = 10.5,
+                ToolTip = $"Remove '{portal.Title}' portal"
+            };
+            delBtn.Click += (_, _) =>
+            {
+                _service.State.Enhancements.FolderPortals.Remove(portal);
+                _service.SaveState();
+                _service.ApplyAreaBackgrounds();
+                RebuildFolderPortalsUiList();
+                StatusText.Text = $"Removed Folder Portal '{portal.Title}'.";
+            };
+            Grid.SetColumn(delBtn, 3);
+            rowGrid.Children.Add(delBtn);
+
+            FolderPortalsListContainer.Children.Add(rowGrid);
+        }
+    }
+
+    private void RebuildWindowSnapshotsUiList()
+    {
+        if (WindowSnapshotsListContainer == null) return;
+        WindowSnapshotsListContainer.Children.Clear();
+
+        foreach (var snap in _service.State.Enhancements.WindowSnapshots.Take(8).ToList())
+        {
+            var rowGrid = new Grid { Margin = new Thickness(0, 2, 0, 3) };
+            rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var info = new TextBlock
+            {
+                Text = $"🪟 {snap.Name} • {snap.MonitorSummary} ({snap.Windows.Count} apps)",
+                FontSize = 11.5,
+                Foreground = new SolidColorBrush(Color.FromRgb(0x33, 0x41, 0x55)),
+                VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                ToolTip = $"Saved {snap.SavedAt:g} — {snap.MonitorSummary}",
+                Margin = new Thickness(0, 0, 6, 0)
+            };
+            Grid.SetColumn(info, 0);
+            rowGrid.Children.Add(info);
+
+            var restoreBtn = new Button
+            {
+                Content = "Restore",
+                Style = (Style)FindResource("OutlineButton"),
+                Padding = new Thickness(8, 2, 8, 2),
+                FontSize = 10.5,
+                Margin = new Thickness(0, 0, 4, 0),
+                ToolTip = "Restore open application window positions from this snapshot"
+            };
+            restoreBtn.Click += (_, _) =>
+            {
+                int restored = WindowWorkspaceService.RestoreWindowSnapshot(snap);
+                StatusText.Text = $"Restored {restored} matching open application window(s) from '{snap.Name}'.";
+            };
+            Grid.SetColumn(restoreBtn, 1);
+            rowGrid.Children.Add(restoreBtn);
+
+            var delBtn = new Button
+            {
+                Content = "✕",
+                Style = (Style)FindResource("OutlineButton"),
+                Foreground = new SolidColorBrush(Color.FromRgb(0xDC, 0x26, 0x26)),
+                Padding = new Thickness(6, 2, 6, 2),
+                FontSize = 10.5,
+                ToolTip = $"Delete window snapshot '{snap.Name}'"
+            };
+            delBtn.Click += (_, _) =>
+            {
+                _service.State.Enhancements.WindowSnapshots.Remove(snap);
+                _service.SaveState();
+                RebuildWindowSnapshotsUiList();
+                StatusText.Text = $"Deleted window layout snapshot '{snap.Name}'.";
+            };
+            Grid.SetColumn(delBtn, 2);
+            rowGrid.Children.Add(delBtn);
+
+            WindowSnapshotsListContainer.Children.Add(rowGrid);
+        }
+    }
+
+    private void EnhancementOption_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_isPopulatingUi) return;
+
+        var enh = _service.State.Enhancements;
+        enh.EnableWebLinkFavicons = EnableFaviconsCheck?.IsChecked == true;
+        enh.EnableGlobalSearchHotkey = EnableGlobalSearchCheck?.IsChecked == true;
+        if (GlobalSearchHotkeyCombo?.SelectedItem is ComboBoxItem hkItem && hkItem.Tag is string hkSpec)
+        {
+            enh.GlobalSearchHotkeySpec = hkSpec;
+        }
+        enh.EnableFolderPortals = EnableFolderPortalsCheck?.IsChecked == true;
+        enh.EnableWindowLayoutSnapshots = EnableWindowSnapshotsCheck?.IsChecked == true;
+        enh.AutoRestoreWindowsOnDock = AutoRestoreWindowsDockCheck?.IsChecked == true;
+        enh.EnableStaleFileAgeSweep = EnableAgeSweepCheck?.IsChecked == true;
+
+        if (enh.EnableWebLinkFavicons)
+        {
+            var domains = _service.State.MonitorCaches.Values
+                .SelectMany(c => c.WebLinks)
+                .Concat(_service.State.CustomAreas.SelectMany(a => a.CachedItems.Where(i => i.IsWebLink)))
+                .Select(i => i.WebDomain);
+            FaviconService.PrefetchDomainsInBackground(domains);
+        }
+
+        _service.SaveState();
+        (Application.Current as App)?.SyncGlobalHotkeys();
+        _service.ApplyAreaBackgrounds();
+        StatusText.Text = "Updated Smart Desktop Enhancements settings.";
+    }
+
+    private void RefreshFaviconsBtn_Click(object sender, RoutedEventArgs e)
+    {
+        var domains = _service.State.MonitorCaches.Values
+            .SelectMany(c => c.WebLinks)
+            .Concat(_service.State.CustomAreas.SelectMany(a => a.CachedItems.Where(i => i.IsWebLink)))
+            .Concat(_cachedDesktopIcons.Where(i => i.IsWebLink))
+            .Select(i => i.WebDomain)
+            .Where(d => !string.IsNullOrWhiteSpace(d))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        FaviconService.PrefetchDomainsInBackground(domains);
+        StatusText.Text = $"Refreshing favicons in background for {domains.Count} website domain(s)...";
+    }
+
+    private void OpenSpotlightNowBtn_Click(object sender, RoutedEventArgs e)
+    {
+        (Application.Current as App)?.OpenSpotlightSearch();
+    }
+
+    private void BrowsePortalBtn_Click(object sender, RoutedEventArgs e)
+    {
+        using var dlg = new Forms.FolderBrowserDialog
+        {
+            Description = "Select a local or network folder to expose as a Live Folder Portal",
+            UseDescriptionForTitle = true,
+            ShowNewFolderButton = false
+        };
+        if (dlg.ShowDialog() == Forms.DialogResult.OK && !string.IsNullOrWhiteSpace(dlg.SelectedPath))
+        {
+            if (NewPortalPathBox != null)
+                NewPortalPathBox.Text = dlg.SelectedPath;
+            if (NewPortalTitleBox != null &&
+                (string.IsNullOrWhiteSpace(NewPortalTitleBox.Text) || NewPortalTitleBox.Text == "Projects"))
+            {
+                string folderName = System.IO.Path.GetFileName(dlg.SelectedPath.TrimEnd(System.IO.Path.DirectorySeparatorChar, System.IO.Path.AltDirectorySeparatorChar));
+                if (!string.IsNullOrWhiteSpace(folderName))
+                    NewPortalTitleBox.Text = folderName;
+            }
+        }
+    }
+
+    private void AddPortalBtn_Click(object sender, RoutedEventArgs e)
+    {
+        string rawPath = NewPortalPathBox?.Text?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(rawPath))
+        {
+            StatusText.Text = "Enter or browse to a folder path first before clicking '+ Add'.";
+            return;
+        }
+
+        string title = NewPortalTitleBox?.Text?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(title))
+        {
+            title = System.IO.Path.GetFileName(rawPath.TrimEnd(System.IO.Path.DirectorySeparatorChar, System.IO.Path.AltDirectorySeparatorChar));
+            if (string.IsNullOrWhiteSpace(title)) title = "Folder Portal";
+        }
+
+        _service.State.Enhancements.FolderPortals.Add(new FolderPortalConfig
+        {
+            Title = title,
+            FolderPath = rawPath,
+            MaxItems = 35,
+            SortBy = "Date Modified",
+            Enabled = true
+        });
+        _service.SaveState();
+        _service.ApplyAreaBackgrounds();
+        RebuildFolderPortalsUiList();
+        if (NewPortalPathBox != null) NewPortalPathBox.Text = string.Empty;
+        StatusText.Text = $"Added Live Folder Portal '{title}' ({rawPath}).";
+    }
+
+    private void SaveWindowSnapshotBtn_Click(object sender, RoutedEventArgs e)
+    {
+        string? name = NewWindowSnapshotNameBox?.Text?.Trim();
+        var snap = _service.SaveCurrentWindowWorkspaceSnapshot(name);
+        RebuildWindowSnapshotsUiList();
+        StatusText.Text = $"Saved open window layout '{snap.Name}' ({snap.Windows.Count} open app windows on {snap.MonitorSummary}).";
+    }
+
+    private void StaleSweepBox_LostFocus(object sender, RoutedEventArgs e)
+    {
+        if (_isPopulatingUi) return;
+
+        var enh = _service.State.Enhancements;
+        if (int.TryParse(StaleDaysBox?.Text?.Trim(), out int days))
+        {
+            enh.StaleFileDaysThreshold = Math.Clamp(days, 1, 3650);
+        }
+        if (StaleDaysBox != null)
+            StaleDaysBox.Text = enh.StaleFileDaysThreshold.ToString();
+
+        enh.StaleFileExtensions = string.IsNullOrWhiteSpace(StaleExtensionsBox?.Text)
+            ? ".log;.tmp;.bak;.old"
+            : StaleExtensionsBox.Text.Trim();
+        enh.StaleArchiveFolderName = string.IsNullOrWhiteSpace(StaleFolderBox?.Text)
+            ? "Desktop Archive"
+            : StaleFolderBox.Text.Trim();
+        _service.SaveState();
+    }
+
+    private void SweepStaleNowBtn_Click(object sender, RoutedEventArgs e)
+    {
+        StaleSweepBox_LostFocus(sender, e);
+        int swept = _service.SweepStaleDesktopFilesNow();
+        if (swept > 0)
+        {
+            _service.ApplyAndSaveChange();
+            RefreshDesktopIconsCache();
+            PopulateAllUi();
+            StatusText.Text = $"Swept {swept} stale desktop file(s) older than {_service.State.Enhancements.StaleFileDaysThreshold} days into '{_service.State.Enhancements.StaleArchiveFolderName}'!";
+        }
+        else
+        {
+            StatusText.Text = $"No top-level files matching '{_service.State.Enhancements.StaleFileExtensions}' older than {_service.State.Enhancements.StaleFileDaysThreshold} days were found.";
+        }
+    }
+
+    private void UnpackStaleNowBtn_Click(object sender, RoutedEventArgs e)
+    {
+        StaleSweepBox_LostFocus(sender, e);
+        int unpacked = _service.UnpackStaleArchiveFolderNow();
+        if (unpacked > 0)
+        {
+            _service.ApplyAndSaveChange();
+            RefreshDesktopIconsCache();
+            PopulateAllUi();
+            StatusText.Text = $"Unpacked {unpacked} archived file(s) back onto the top-level Desktop!";
+        }
+        else
+        {
+            StatusText.Text = $"Archive folder '{_service.State.Enhancements.StaleArchiveFolderName}' is empty or does not exist.";
         }
     }
 

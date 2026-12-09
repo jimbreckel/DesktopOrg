@@ -259,6 +259,11 @@ public class PerspectiveSettings
 
     // Keep dropped window tucked inside monitor work area (never bleeding over taskbar or edge)
     public bool ClampToWorkAreaOnDrop { get; set; } = true;
+
+    // Enhancement 1: Auto-stack multiple windows vertically in the same side wing & quick Center Swap hotkey
+    public bool AutoStackSideWingWindows { get; set; } = true;
+    public bool EnableCenterSwapHotkey { get; set; } = true;
+    public string CenterSwapHotkeySpec { get; set; } = "Ctrl+Alt+S";
 }
 
 public class FileStackRule
@@ -301,6 +306,66 @@ public class SmallScreenSettings
         new FileStackRule { Pattern = "sync_log*", TargetFolderName = "Sync Logs", MinFileCount = 3, Enabled = true },
         new FileStackRule { Pattern = "*.epub;*.pdf", TargetFolderName = "eBooks & PDFs", MinFileCount = 4, Enabled = false }
     };
+}
+
+public class FolderPortalConfig
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string Title { get; set; } = "Downloads";
+    public string FolderPath { get; set; } = string.Empty;
+    public int MaxItems { get; set; } = 35;
+    public string SortBy { get; set; } = "Date Modified"; // "Date Modified" or "Name (A-Z)"
+    public bool Enabled { get; set; } = true;
+}
+
+public class SavedWindowPlacement
+{
+    public string ProcessName { get; set; } = string.Empty;
+    public string WindowTitle { get; set; } = string.Empty;
+    public string ClassName { get; set; } = string.Empty;
+    public int X { get; set; }
+    public int Y { get; set; }
+    public int Width { get; set; }
+    public int Height { get; set; }
+    public bool IsMaximized { get; set; }
+}
+
+public class WindowWorkspaceSnapshot
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string Name { get; set; } = "Workspace Snapshot";
+    public DateTime SavedAt { get; set; } = DateTime.Now;
+    public string MonitorSignature { get; set; } = string.Empty;
+    public string MonitorSummary { get; set; } = string.Empty;
+    public bool AutoRestoreOnMonitorMatch { get; set; } = true;
+    public List<SavedWindowPlacement> Windows { get; set; } = new();
+}
+
+public class EnhancementSettings
+{
+    public bool MigratedDefaultsV1 { get; set; } = false;
+
+    // Enhancement 2 (Enabled by default): Real website favicons for .url bookmarks in Drawers & Menus
+    public bool EnableWebLinkFavicons { get; set; } = true;
+
+    // Enhancement 3 (Enabled by default): Global Instant Search Spotlight Hotkey
+    public bool EnableGlobalSearchHotkey { get; set; } = true;
+    public string GlobalSearchHotkeySpec { get; set; } = "Ctrl+Alt+Space"; // "Ctrl+Alt+Space", "Alt+Space", "Ctrl+Shift+Space"
+
+    // Enhancement 4 (Enabled by default): Live Folder Portals (e.g. Downloads, Repo, NAS) in Drawers & Menus
+    public bool EnableFolderPortals { get; set; } = true;
+    public List<FolderPortalConfig> FolderPortals { get; set; } = new();
+
+    // Enhancement 5 (Enabled by default): Multi-Monitor Open App Window Layout Snapshots & Auto-Restore on Dock
+    public bool EnableWindowLayoutSnapshots { get; set; } = true;
+    public bool AutoRestoreWindowsOnDock { get; set; } = true;
+    public List<WindowWorkspaceSnapshot> WindowSnapshots { get; set; } = new();
+
+    // Enhancement 6 (Enabled by default): Stale Desktop File Age Sweep into Desktop Archive folder
+    public bool EnableStaleFileAgeSweep { get; set; } = true;
+    public int StaleFileDaysThreshold { get; set; } = 30;
+    public string StaleFileExtensions { get; set; } = ".log;.tmp;.bak;.old";
+    public string StaleArchiveFolderName { get; set; } = "Desktop Archive";
 }
 
 public class AppState
@@ -346,6 +411,7 @@ public class AppState
     public SystemAreaSettings SystemArea { get; set; } = new();
     public PerspectiveSettings Perspective { get; set; } = new();
     public SmallScreenSettings SmallScreen { get; set; } = new();
+    public EnhancementSettings Enhancements { get; set; } = new();
     public List<CustomAreaConfig> CustomAreas { get; set; } = new();
     public Dictionary<string, MonitorWorkspaceCache> MonitorCaches { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public List<IconLayout> Layouts { get; set; } = new();

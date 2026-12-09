@@ -38,6 +38,19 @@
    - Replaces confusing ReDesk terms with clear English labels and instant circular **`?` hover badges** (`50ms` delay) on every section and setting.
 7. **Delete Default Boxes (`Fixed`, `Plan`, `Ongoing`, `Finish`) & Create Custom Gray Boxes**:
    - Delete any default box with **`✕`**, click **`Clear All Boxes`**, load **`Load Category Boxes`** (`Folders & Files` + `Web Links (.url)`), or add your own custom Gray Boxes on any monitor with **`+ Add Gray Box`**.
+8. **Ultrawide Side Perspectives ([`Services/UltrawidePerspectiveService.cs`](../Services/UltrawidePerspectiveService.cs))**:
+   - Smoothly tapers resizable application windows as they are dragged toward the Left or Right outer edges of an ultrawide (`21:9` / `32:9`) monitor while keeping the center focus zone at `100%` and never touching the Windows Taskbar (`WorkArea`-clamped).
+   - Includes **Wing Auto-Stacking** (vertically tiles 2+ windows parked in the same wing) and **Wing ↔ Center Quick-Swap (`Ctrl+Alt+S`)**.
+9. **Small Screen & Laptop Mode + Roll-Up Desktop Drawers ([`Views/LaptopDrawerBarWindow.xaml.cs`](../Views/LaptopDrawerBarWindow.xaml.cs))**:
+   - Auto-detects single laptop displays (`< 2560px`) to shrink native desktop icons to `32px` via `IFolderView2::SetIconSize` (restoring your docked size automatically when re-docked), displays a collapsible Roll-Up Drawer pill (`⚡ Apps`, `📁 Files`, `🌐 Web`, `📂 Portals`), enables empty-wallpaper double-click icon hiding, and groups repeated desktop files (`sync_log*` → `Sync Logs`).
+10. **Smart Desktop Enhancements (Enabled by Default & User-Configurable)**:
+    - **Website Favicons ([`Services/FaviconService.cs`](../Services/FaviconService.cs))**: Real domain favicons cached in `%LocalAppData%\DesktopOrg\favicons\` for `.url` bookmarks across Drawers, Spotlight Search, System Tray, and Right-Click popups.
+    - **Global Instant Search Spotlight ([`Views/SpotlightSearchWindow.xaml.cs`](../Views/SpotlightSearchWindow.xaml.cs) & [`Services/GlobalHotkeyService.cs`](../Services/GlobalHotkeyService.cs))**: Press `Ctrl+Alt+Space` anywhere in Windows to fuzzy-search and launch desktop apps, files, `.url` bookmarks, offline-monitor cached items, and Folder Portals.
+    - **Live Folder Portals**: Mirrors `Downloads`, `GitHub Repos` / `Documents`, or custom local/`\\NAS` folders in Roll-Up Drawers, Spotlight Search, and the System Tray without cluttering your OneDrive Desktop.
+    - **Multi-Monitor Open App Window Layout Snapshots ([`Services/WindowWorkspaceService.cs`](../Services/WindowWorkspaceService.cs))**: Saves and restores open application window coordinates per `MonitorSignature`, with optional auto-restore on monitor dock.
+    - **Stale Desktop File "Age Sweep"**: Sweeps untouched top-level desktop files matching configurable extensions (`.log;.tmp;.bak;.old` older than `30` days by default) into `Desktop\Desktop Archive` with 1-click `Unpack Archive`.
+11. **GitHub Releases Auto-Updater ([`Services/UpdateService.cs`](../Services/UpdateService.cs))**:
+    - Checks GitHub Releases on startup (`AutoInstall`, `NotifyOnly`, or `Disabled`), verifies SHA-256 hashes, and self-installs updates seamlessly.
 
 ---
 

@@ -1,6 +1,6 @@
 # DesktopOrg User Guide
 
-This guide explains how to use **DesktopOrg**, including how to use the interactive **`?` hover tooltips**, select your target monitor on a multi-screen setup, separate **App Shortcuts**, **Folders & Local Files**, and **Internet Shortcuts (`.url`)** into distinct column groups, access your desktop items from the **Monitor-organized System Tray & Desktop Right-Click Menus**, and delete or create custom **Desktop Gray Boxes**.
+This guide explains how to use **DesktopOrg**, including how to use the interactive **`?` hover tooltips**, configure **Ultrawide Side Perspectives**, declutter laptop screens with **Small Screen & Laptop Mode** and **Roll-Up Drawers**, use **Smart Desktop Enhancements** (`Ctrl+Alt+Space` Spotlight Search, Website Favicons, Live Folder Portals, Open App Window Snapshots, and Stale File Age Sweep), manage multi-monitor **Desktop Gray Boxes**, and keep DesktopOrg updated automatically from GitHub Releases.
 
 ---
 
@@ -144,3 +144,73 @@ powershell -ExecutionPolicy Bypass -File .\Uninstall-DesktopOrg.ps1
 - **Named Desktop Backups (Section 5 -> `Saved Desktop Backups & Layouts`)**:
   - When DesktopOrg first runs, it automatically preserves **`Initial Desktop Backup`** containing your original icon coordinates.
   - Each saved layout also records your monitor configuration (`MonitorSignature`) and includes an **`Auto-Restore on Setup`** checkbox so switching between docked and undocked monitor setups automatically restores your preferred layout.
+
+---
+
+## 7. Ultrawide Side Perspectives (`21:9` / `32:9` Monitors)
+
+Located right below the **Desktop Layout Preview** canvas (and in the **System Tray right-click menu**), **Ultrawide Side Perspectives** turns the outer Left and Right edges of an ultrawide display into peripheral perspective wings while keeping the center focus zone at `100%` normal size:
+
+1. **Real-Time Edge-Taper Scaling**:
+   - When **`Enable Ultrawide Side Perspectives`** is checked *(ON by default; waits in Standby until an ultrawide monitor is connected, or pick any specific monitor in `Perspective Monitor` to use on a standard display)*, dragging any resizable window into the Left or Right perspective wing smoothly shrinks the window as it moves toward the outer bezel.
+   - Dragging a scaled window back into the center focus zone smoothly restores it to `100%` of its exact original dimensions.
+   - **Maximizing Still Uses the Whole Monitor**: Maximizing any app (`Win + Up` or the Maximize button) always fills `100%` of the monitor's usable work area, and the **Windows Taskbar is never affected**.
+2. **Customizable Wing Settings** *(expand `Side Perspective Wing & Scaling Settings`)*:
+   - **`Perspective Monitor`**: `Auto-Detect Ultrawide Monitors (21:9 / 32:9)` *(default)* or any specific connected monitor.
+   - **`Side Wing Width (each side)`**: `15% – 45%` *(default `25%` left wing + `50%` full-size center + `25%` right wing)*.
+   - **`Min Size at Outer Edge`**: `25% – 80%` *(default `45%` of original window dimensions at the bezel)*.
+   - **`Perspective Taper Curve`**: Choose `Smooth Perspective (Ease-In-Out)`, `Linear Taper`, or `Deep Edge Perspective (Curved Horizon)`.
+   - **`Show translucent perspective wing guides & live % badge while dragging`**: Displays subtle blue wing horizon lines and a live scale badge while dragging a window.
+3. **Wing Auto-Stacking & Wing ↔ Center Quick-Swap (`Ctrl+Alt+S`)**:
+   - **`Auto-stack multiple windows vertically inside the same Side Perspective wing`** *(ON by default)*: When 2 or more windows are parked in the same Left or Right wing, DesktopOrg automatically tiles them vertically top-to-bottom inside that wing's `WorkArea` so parked chat/reference windows never overlap.
+   - **`Enable Wing ↔ Center quick-swap hotkey (Ctrl+Alt+S)`** *(ON by default)*: Press **`Ctrl + Alt + S`** (or click **`Swap Wing ↔ Center`** in Settings or the System Tray) to promote a scaled side-wing window to `100%` size in the center focus zone while parking the previous center window neatly in the vacated side wing.
+   - Click **`Restore Scaled Windows`** anytime to return all scaled windows to `100%` size immediately.
+
+---
+
+## 8. Small Screen & Laptop Mode
+
+Located below Ultrawide Side Perspectives, **Small Screen & Laptop Mode** automatically detects when you are undocked on a single laptop screen (`< 2560px` width) and reverts cleanly when you dock back to your multi-monitor desk:
+
+- **Trigger Modes**: `Auto on Laptop / Single Screen` *(default)*, `Always Active (All Screens)`, or `Disabled`.
+- **1. Auto-Shrink Native Desktop Icons** *(ON by default)*:
+  - Automatically shrinks native Windows desktop icons to **`32px`** (configurable: `24px`, `28px`, `32px`, `36px`) with optional **`Compact 0-gap columns`**, and remembers your docked icon size (`48px`+) so it restores automatically when docked.
+- **2. Collapsible Roll-Up Desktop Drawers** *(ON by default)*:
+  - Places a draggable dark-glass pill at the top-right of your desktop with four searchable tabs: **`⚡ Apps`**, **`📁 Files`**, **`🌐 Web`** (grouped by domain with full untruncated titles and website favicons), and **`📂 Portals`**.
+  - Includes quick header buttons for **`🔍` (Instant Search Spotlight)**, **`📌` (Pin drawer open)**, and **`👁` (Hide/Show native desktop icons)**, plus options to **`Roll open on mouse hover`** or **`Auto-hide native desktop icons while drawers are active`**.
+- **3. Double-Click Empty Wallpaper to Hide / Show All Desktop Icons**:
+  - When enabled, double-clicking any empty spot on your desktop wallpaper instantly toggles native desktop icons off/on for a clean wallpaper view.
+- **4. Auto-Group Repeated Desktop Files into Subfolders**:
+  - Groups `3+` top-level desktop files matching wildcard patterns (default: `sync_log*` → `Desktop\Sync Logs`) right inside your Desktop folder (safe for OneDrive sync, never touches `.lnk` or `.url` shortcuts), with manual **`Group Now`** and **`Unpack`** buttons.
+
+---
+
+## 9. Smart Desktop Enhancements (All Enabled by Default & Configurable)
+
+Every feature in the **Smart Desktop Enhancements** card is turned **ON by default**, includes an interactive **`?` hover badge**, and can be individually enabled, disabled, or customized:
+
+1. **Website Favicons for `.url` Bookmarks**:
+   - Downloads and caches real website domain icons (`%LocalAppData%\DesktopOrg\favicons\{domain}.png`) in the background so `.url` bookmarks display real site icons across **Roll-Up Drawers**, **Instant Search Spotlight**, **System Tray menus**, and **Desktop Right-Click popups**. Click **`Refresh Favicons`** anytime to re-fetch missing icons.
+2. **Global Instant Search Spotlight (`Ctrl + Alt + Space`)**:
+   - Press **`Ctrl + Alt + Space`** anywhere in Windows (or click **`🔍`** on the Roll-Up Drawer Bar, **`🔍 Open Search`** in Settings, or **`🔍 Instant Search Spotlight`** in the System Tray) to open a centered dark-glass launcher.
+   - Fuzzy-searches across **all desktop apps**, **local files & folders**, **`.url` bookmark titles & domains**, **offline-monitor cached items**, and **Live Folder Portals**.
+   - Use **`↑` / `↓`** to navigate, **`Enter`** to launch, or **`Esc`** to dismiss. You can change the global shortcut between `Ctrl + Alt + Space`, `Ctrl + Shift + Space`, and `Alt + Space`, or uncheck the toggle to disable the hotkey.
+3. **Live Folder Portals (`📂 Portals`)**:
+   - Pre-seeded with **`Downloads`** and **`GitHub Repos`** (or **`Documents`**), and supports adding any local folder or SMB network share (such as `\\NAS\...`) via **`Browse...`** + **`+ Add`**.
+   - Exposes live folder contents inside the **`📂 Portals`** tab of the Roll-Up Drawer Bar, in **Instant Search Spotlight**, and in the **System Tray `Folder Portals` submenu** — without copying or syncing extra files onto your OneDrive Desktop.
+4. **Multi-Monitor Open App Window Layout Snapshots**:
+   - Click **`Save Open Windows`** (or use **`App Window Workspaces -> Save Current Open App Windows Layout`** in the System Tray) to record the positions, sizes, and maximized states of all open top-level application windows for your current monitor setup (`MonitorSignature`).
+   - All restored windows are clamped strictly to each monitor's `WorkArea` so the Windows Taskbar is never covered.
+   - Keep **`Auto-restore matching open app window positions when docking monitors`** checked to automatically reposition open apps whenever your docked monitors reconnect.
+5. **Stale Desktop File "Age Sweep" Hygiene Rule**:
+   - Automatically moves untouched top-level desktop files matching **`Extensions`** *(default: `.log;.tmp;.bak;.old`)* that have not been modified in **`Untouched Days`** *(default: `30` days)* into **`Desktop\Desktop Archive`** whenever you organize your desktop (or click **`Sweep Now`**).
+   - Stays `100%` inside your OneDrive Desktop directory, never touches `.lnk`/`.url` shortcuts or folders, and includes a 1-click **`Unpack Archive`** button to restore archived files back onto the top-level Desktop.
+
+---
+
+## 10. Automatic GitHub Releases Updates
+
+In **Section 4 (`Desktop Integration & Behavior -> Updates on Startup`)** (and via **`Check for Updates...`** in the System Tray menu):
+- **`Check & Auto-Install Updates (Recommended)`** *(default)*: Checks GitHub Releases shortly after startup, verifies the asset's SHA-256 hash when published, installs newer releases automatically, and restarts DesktopOrg in place.
+- **`Check & Prompt Before Installing`**: Prompts you with the new version tag and release title before downloading.
+- **`Disabled (Manual Check Only)`**: Only checks when you click **`Check Now`**.

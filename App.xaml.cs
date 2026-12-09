@@ -34,6 +34,8 @@ public partial class App : System.Windows.Application
     private DeskManagerService _service = null!;
     private DesktopNativeHook? _desktopHook;
     private UltrawidePerspectiveService? _perspectiveService;
+    private GlobalHotkeyService? _hotkeyService;
+    private SpotlightSearchWindow? _spotlightWindow;
     private MainWindow _mainWindow = null!;
     private Forms.NotifyIcon? _trayIcon;
     private readonly Dictionary<string, DeskZoneWindow> _zoneWindows = new();
@@ -243,6 +245,28 @@ public partial class App : System.Windows.Application
             _desktopHook.CaptureBaselineIconPositions();
         }
         _perspectiveService = new UltrawidePerspectiveService(_service);
+
+        _spotlightWindow = new SpotlightSearchWindow(_service);
+        _hotkeyService = new GlobalHotkeyService(_service);
+        _hotkeyService.SpotlightHotkeyPressed += () => Dispatcher.Invoke(OpenSpotlightSearch);
+        _hotkeyService.CenterSwapHotkeyPressed += () => Dispatcher.Invoke(() =>
+        {
+            if (_perspectiveService != null && _perspectiveService.SwapActiveWingWindowWithCenter())
+            {
+                _mainWindow?.PopulateAllUi();
+                RebuildTrayContextMenu();
+            }
+        });
+
+        FaviconService.FaviconsUpdated += () => Dispatcher.InvokeAsync(RebuildTrayContextMenu);
+        if (_service.State.Enhancements.EnableWebLinkFavicons)
+        {
+            var domains = _service.State.MonitorCaches.Values
+                .SelectMany(c => c.WebLinks)
+                .Concat(_service.State.CustomAreas.SelectMany(a => a.CachedItems.Where(i => i.IsWebLink)))
+                .Select(i => i.WebDomain);
+            FaviconService.PrefetchDomainsInBackground(domains);
+        }
 
         _mainWindow = new MainWindow(_service, _perspectiveService);
         MainWindow = _mainWindow;
@@ -854,8 +878,28 @@ public partial class App : System.Windows.Application
 
     #region Live Desktop Gray Area Windows Sync
 
+    public void OpenSpotlightSearch()
+    {
+        Dispatcher.Invoke(() =>
+        {
+            _spotlightWindow ??= new SpotlightSearchWindow(_service);
+            _spotlightWindow.ToggleOrOpenSpotlight();
+        });
+    }
+
+    public void SyncGlobalHotkeys()
+    {
+        _hotkeyService?.SyncHotkeys();
+    }
+
+    public bool TriggerPerspectiveCenterSwap()
+    {
+        return _perspectiveService != null && _perspectiveService.SwapActiveWingWindowWithCenter();
+    }
+
     private void OnServiceStateChanged()
     {
+        _hotkeyService?.SyncHotkeys();
         SyncLaptopDrawerWindow();
         RebuildTrayContextMenu();
     }
@@ -990,6 +1034,12 @@ public partial class App : System.Windows.Application
         });
         menu.Items.Add(applyItem);
 
+        string spotlightHk = _service.State.Enhancements.EnableGlobalSearchHotkey
+            ? $" ({_service.State.Enhancements.GlobalSearchHotkeySpec})"
+            : string.Empty;
+        var spotlightItem = new Forms.ToolStripMenuItem($"🔍 Instant Search Spotlight{spotlightHk}", null, (_, _) => OpenSpotlightSearch());
+        menu.Items.Add(spotlightItem);
+
         menu.Items.Add(new Forms.ToolStripSeparator());
 
         // Hierarchical Monitor -> Desktop Groups (App Shortcuts, Folders & Local Files, Internet Shortcuts) & Gray Boxes Menu
@@ -1017,6 +1067,32 @@ public partial class App : System.Windows.Application
 
             PopulateMonitorDropDownItems(monMenu.DropDownItems, mon, appShortcuts, foldersAndFiles, webLinks, areasOnMon);
             menu.Items.Add(monMenu);
+        }
+
+        // Folder Portals Submenu
+        if (_service.State.Enhancements.EnableFolderPortals)
+        {
+            _service.EnsureDefaultFolderPortals();
+            var enabledPortals = _service.State.Enhancements.FolderPortals.Where(p => p.Enabled).ToList();
+            if (enabledPortals.Count > 0)
+            {
+                var portalsRoot = new Forms.ToolStripMenuItem($"Folder Portals ({enabledPortals.Count})");
+                foreach (var portal in enabledPortals)
+                {
+                    var pItems = _service.GetPortalItems(portal);
+                    var pMenu = new Forms.ToolStripMenuItem($"{portal.Title} ({pItems.Count})");
+                    PopulateTrayDesktopItemSubmenu(pMenu, pItems, groupByDomain: false);
+                    pMenu.DropDownItems.Add(new Forms.ToolStripSeparator());
+                    var openDirItem = new Forms.ToolStripMenuItem("Open Folder in File Explorer", null, (_, _) =>
+                    {
+                        if (!string.IsNullOrWhiteSpace(portal.FolderPath))
+                            DesktopInterop.LaunchTarget(portal.FolderPath);
+                    });
+                    pMenu.DropDownItems.Add(openDirItem);
+                    portalsRoot.DropDownItems.Add(pMenu);
+                }
+                menu.Items.Add(portalsRoot);
+            }
         }
 
         menu.Items.Add(new Forms.ToolStripSeparator());
@@ -1094,6 +1170,28 @@ public partial class App : System.Windows.Application
             });
         };
         menu.Items.Add(perspectiveToggleItem);
+
+        if (_service.State.Perspective.Enabled)
+        {
+            string swapHk = _service.State.Perspective.EnableCenterSwapHotkey
+                ? $" ({_service.State.Perspective.CenterSwapHotkeySpec})"
+                : string.Empty;
+            var centerSwapItem = new Forms.ToolStripMenuItem(
+                $"Swap Wing Window ↔ Center{swapHk}",
+                null,
+                (_, _) =>
+                {
+                    Dispatcher.Invoke(() =>
+                    {
+                        if (_perspectiveService != null && _perspectiveService.SwapActiveWingWindowWithCenter())
+                        {
+                            _mainWindow.PopulateAllUi();
+                            RebuildTrayContextMenu();
+                        }
+                    });
+                });
+            menu.Items.Add(centerSwapItem);
+        }
 
         if (_perspectiveService != null && _perspectiveService.ScaledWindowCount > 0)
         {
@@ -1225,6 +1323,59 @@ public partial class App : System.Windows.Application
         }
         menu.Items.Add(layoutsMenu);
 
+        // Multi-Monitor App Window Workspaces Submenu
+        if (_service.State.Enhancements.EnableWindowLayoutSnapshots)
+        {
+            var winWorkspacesMenu = new Forms.ToolStripMenuItem($"App Window Workspaces ({_service.State.Enhancements.WindowSnapshots.Count})");
+            var saveWinSnapItem = new Forms.ToolStripMenuItem("Save Current Open App Windows Layout", null, (_, _) =>
+            {
+                Dispatcher.Invoke(() =>
+                {
+                    var snap = _service.SaveCurrentWindowWorkspaceSnapshot();
+                    _mainWindow.PopulateAllUi();
+                    RebuildTrayContextMenu();
+                    _trayIcon.ShowBalloonTip(2200, "Window Workspace Saved", $"Saved {snap.Windows.Count} open windows for {snap.MonitorSummary}.", Forms.ToolTipIcon.Info);
+                });
+            });
+            winWorkspacesMenu.DropDownItems.Add(saveWinSnapItem);
+
+            var autoRestoreWinItem = new Forms.ToolStripMenuItem("Auto-Restore App Windows When Docking Monitors")
+            {
+                Checked = _service.State.Enhancements.AutoRestoreWindowsOnDock
+            };
+            autoRestoreWinItem.Click += (_, _) =>
+            {
+                Dispatcher.Invoke(() =>
+                {
+                    _service.State.Enhancements.AutoRestoreWindowsOnDock = !_service.State.Enhancements.AutoRestoreWindowsOnDock;
+                    _service.SaveState();
+                    _mainWindow.PopulateAllUi();
+                    RebuildTrayContextMenu();
+                });
+            };
+            winWorkspacesMenu.DropDownItems.Add(autoRestoreWinItem);
+
+            if (_service.State.Enhancements.WindowSnapshots.Count > 0)
+            {
+                winWorkspacesMenu.DropDownItems.Add(new Forms.ToolStripSeparator());
+                foreach (var wSnap in _service.State.Enhancements.WindowSnapshots.Take(10))
+                {
+                    var wsItem = new Forms.ToolStripMenuItem($"{wSnap.Name} — {wSnap.MonitorSummary} ({wSnap.Windows.Count} apps)");
+                    wsItem.Click += (_, _) =>
+                    {
+                        Dispatcher.Invoke(() =>
+                        {
+                            int restored = WindowWorkspaceService.RestoreWindowSnapshot(wSnap);
+                            _trayIcon.ShowBalloonTip(2000, "Window Workspace Restored", $"Restored {restored} matching open windows.", Forms.ToolTipIcon.Info);
+                        });
+                    };
+                    winWorkspacesMenu.DropDownItems.Add(wsItem);
+                }
+            }
+
+            menu.Items.Add(winWorkspacesMenu);
+        }
+
         var undoItem = new Forms.ToolStripMenuItem("Undo Last Change", null, (_, _) =>
         {
             Dispatcher.Invoke(() =>
@@ -1268,7 +1419,7 @@ public partial class App : System.Windows.Application
         _trayIcon.ContextMenuStrip = menu;
     }
 
-    private static void PopulateTrayDesktopItemSubmenu(
+    private void PopulateTrayDesktopItemSubmenu(
         Forms.ToolStripMenuItem parentMenu,
         List<DesktopIconItem> items,
         bool groupByDomain)
@@ -1313,15 +1464,24 @@ public partial class App : System.Windows.Application
         }
     }
 
-    private static Forms.ToolStripMenuItem CreateLaunchableTrayItem(DesktopIconItem item)
+    private Forms.ToolStripMenuItem CreateLaunchableTrayItem(DesktopIconItem item)
     {
         string label = item.IsWebLink && !string.IsNullOrWhiteSpace(item.WebDomain)
             ? $"{item.Name}  [{item.WebDomain}]"
             : item.Name;
 
+        Bitmap? iconBmp = null;
+        if (item.IsWebLink &&
+            _service.State.Enhancements.EnableWebLinkFavicons &&
+            !string.IsNullOrWhiteSpace(item.WebDomain))
+        {
+            iconBmp = FaviconService.TryGetCachedFaviconBitmap(item.WebDomain);
+        }
+        iconBmp ??= DesktopInterop.ExtractIconBitmapSafe(item);
+
         var menuItem = new Forms.ToolStripMenuItem(label)
         {
-            Image = DesktopInterop.ExtractIconBitmapSafe(item),
+            Image = iconBmp,
             ToolTipText = item.IsWebLink && !string.IsNullOrWhiteSpace(item.TargetUrl)
                 ? item.TargetUrl
                 : (item.FilePath ?? item.ParsingName)
@@ -1354,8 +1514,15 @@ public partial class App : System.Windows.Application
         SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
         SystemEvents.SessionSwitch -= OnSessionSwitch;
         _displaySettleTimer?.Stop();
+        _hotkeyService?.Dispose();
         _perspectiveService?.Dispose();
         _desktopHook?.Dispose();
+
+        if (_spotlightWindow != null)
+        {
+            _spotlightWindow.Close();
+            _spotlightWindow = null;
+        }
 
         foreach (var win in _zoneWindows.Values.ToList())
         {

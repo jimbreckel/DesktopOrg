@@ -11,7 +11,7 @@
 
 ---
 
-**DesktopOrg** is a fast, lightweight Windows desktop icon and translucent gray-box ("Desk Zone") organizer engineered for **Windows 10 and Windows 11 (including 24H2 Build 26100 / 26300+)**. It supports multi-monitor setups with mixed DPIs and negative screen coordinates, per-monitor-topology layout memory, 3-way group separation (`App Shortcuts`, `Folders & Local Files`, and `Internet Shortcuts .url`), and cascading System Tray & Desktop Right-Click menus.
+**DesktopOrg** is a fast, lightweight Windows desktop icon, window workspace, and translucent border-box ("Desk Zone") organizer engineered for **Windows 10 and Windows 11 (including 24H2 Build 26100 / 26300+)**. It combines multi-monitor layout memory, **Ultrawide Side Perspectives** (live edge-taper window scaling, vertical wing auto-stacking, and `Ctrl+Alt+S` center swap), **Small Screen & Laptop Mode** (auto-small native icons, collapsible Roll-Up Drawers, double-click wallpaper hide), **Instant Search Spotlight (`Ctrl+Alt+Space`)**, **Live Folder Portals**, **Real Website Favicons**, **Multi-Monitor App Window Layout Snapshots**, and **OneDrive-safe Desktop Hygiene Rules**.
 
 ## Documentation & Links
 
@@ -49,6 +49,29 @@
    - Positions desktop icons via `IFolderView::SelectAndPositionItems` in two passes calibrated against each monitor's usable work area so Windows Explorer's *"Align icons to grid"* never scrambles bottom-row icons.
    - Automatically snapshots icon coordinates before every arrangement so you can revert with one click (`Undo`).
 
+6. **Ultrawide Side Perspectives (`21:9` / `32:9`)**
+   - Smoothly tapers resizable application windows smaller and smaller in real time as you drag them into the Left or Right side perspective wings of an ultrawide display — and smoothly restores them to `100%` original size when dragged back to the center focus zone.
+   - **Wing Auto-Stacking**: Automatically tiles 2+ windows vertically inside the same Left or Right wing so parked reference apps never cover each other.
+   - **Wing ↔ Center Quick-Swap (`Ctrl+Alt+S`)**: Instantly promotes a scaled side-wing window to `100%` size in the center focus area while parking the previous center window in the vacated wing.
+   - **Strict Taskbar Protection**: Never modifies the Windows Taskbar or shell surfaces; maximizing any window still uses `100%` of the monitor's `WorkArea`.
+
+7. **Small Screen & Laptop Mode**
+   - Automatically detects when undocked on a single laptop display (`< 2560px`) and declutters crowded desktops, then seamlessly reverts when docked back to your multi-monitor desk:
+     1. **Auto-Small Native Icons**: Shrinks native Windows desktop icons (default `32px`) via `IFolderView2` and restores your docked size (`48px`+) automatically when docked.
+     2. **Roll-Up Desktop Drawers**: Sleek top-right dark-glass pill with `⚡ Apps`, `📁 Files`, `🌐 Web` (grouped by domain with full titles), and `📂 Portals` tabs plus `🔍`, `📌`, and `👁` quick actions.
+     3. **Double-Click Empty Wallpaper to Hide/Show Icons**: Fences-style instant wallpaper peek.
+     4. **Repeated File Grouping**: Groups repeated top-level desktop files (e.g., `sync_log*` → `Desktop\Sync Logs`) with 1-click `Unpack`.
+
+8. **Smart Desktop Enhancements (Enabled by Default & Individually Configurable)**
+   - **Real Website Favicons**: Caches domain favicons (`%LocalAppData%\DesktopOrg\favicons\`) for `.url` bookmarks in Roll-Up Drawers, Spotlight Search, System Tray, and Right-Click popups.
+   - **Global Instant Search Spotlight (`Ctrl+Alt+Space`)**: Keyboard-driven fuzzy launcher across all desktop apps, files, `.url` titles/domains, offline-monitor cached items, and Folder Portals.
+   - **Live Folder Portals**: Access `Downloads`, `GitHub Repos` / `Documents`, or custom local/`\\NAS` folders directly from the Roll-Up Drawer (`📂 Portals`), Spotlight Search, and System Tray without adding files to your OneDrive-synced Desktop.
+   - **Multi-Monitor Open App Window Layout Snapshots**: Captures and restores open application window positions per `MonitorSignature` (with optional auto-restore on monitor dock).
+   - **Stale Desktop File "Age Sweep"**: Automatically sweeps untouched top-level temporary/log files (`.log;.tmp;.bak;.old` older than `30` days by default) into `Desktop\Desktop Archive` with 1-click `Unpack Archive`.
+
+9. **GitHub Releases Auto-Updater & Self-Installing Setup**
+   - Checks GitHub Releases on startup (configurable: `AutoInstall`, `NotifyOnly`, or `Disabled`), verifies SHA-256 checksums, installs updates seamlessly, and restarts cleanly.
+
 ---
 
 ## Quick Start
@@ -82,13 +105,13 @@ powershell -ExecutionPolicy Bypass -File .\Install-DesktopOrg.ps1
 
 | Argument | Description |
 | :--- | :--- |
-| *(none)* | Launches the DesktopOrg settings window, System Tray icon, and Desktop Gray Box overlays. |
-| `--tray` | Starts minimized directly to the Windows System Tray with Desktop Gray Box overlays active. |
-| `--organize` | Immediately runs `Apply & Organize Desktop` using your saved rules (signals running instance if already open). |
-| `--undo` | Restores desktop icons to their previous snapshot coordinates. |
-| `--gather` | Gathers off-screen or secondary-monitor icons onto your target screen. |
-| `--toggle-zones` | Toggles Desktop Gray Box visibility on/off. |
-| `--toggle-icons` | Toggles native Windows Desktop icon visibility on/off. |
+| *(none)* | Launches the DesktopOrg settings window, System Tray icon, hotkeys, and Desktop overlays. |
+| `--tray` | Starts minimized directly to the Windows System Tray with overlays, hooks, and hotkeys active. |
+| `--organize` / `--apply` | Immediately runs `Apply & Organize Desktop` using your saved rules (signals running instance if already open). |
+| `--toggle-perspective` | Toggles **Ultrawide Side Perspectives** on or off (signals running instance if already open). |
+| `--popup "<spec>"` | Opens a cursor-positioned native icon/favicon popup menu for a specific monitor, group, or Gray Box. |
+| `--launch "<target>"` | Launches a desktop item, file, folder, or URL directly from the Desktop Right-Click menu. |
+| `--install` | Runs self-installation into `%LocalAppData%\Programs\DesktopOrg` (also auto-triggered when named `*Setup*.exe`). |
 
 ### 4. Uninstall
 
@@ -106,21 +129,29 @@ powershell -ExecutionPolicy Bypass -File .\Uninstall-DesktopOrg.ps1 -DeleteSaved
 
 ```text
 DesktopOrg/
-├── Assets/                     # Multi-size application icon (.ico & .png)
+├── Assets/                              # Multi-size application icon (.ico & .png)
 ├── Models/
-│   └── AppModels.cs            # Serializable state, DeskArea, DesktopIconItem, and rule models
+│   └── AppModels.cs                     # Serializable state, Gray Boxes, Perspective, SmallScreen & Enhancement models
 ├── Services/
-│   ├── DeskManagerService.cs   # Core arrangement engine, monitor layout memory & state persistence
-│   ├── DesktopInterop.cs       # Win32 / COM Shell (IShellWindows, IFolderView, SysListView32) interop
-│   └── DesktopNativeHook.cs    # Progman ownership, Virtual Desktops, DisplayConfig & Context Menu registry
+│   ├── DeskManagerService.cs            # Core arrangement engine, monitor layout memory, Folder Portals & Age Sweep
+│   ├── DesktopInterop.cs                # Win32 / COM Shell (IFolderView, IFolderView2, SysListView32, EDID) interop
+│   ├── DesktopNativeHook.cs             # Desktop watcher, empty-wallpaper double-click hook & Context Menu registry
+│   ├── UltrawidePerspectiveService.cs   # WinEvent hook for live edge-taper scaling, Wing Auto-Stacking & Center Swap
+│   ├── GlobalHotkeyService.cs           # Win32 HWND_MESSAGE global hotkeys (Ctrl+Alt+Space Spotlight, Ctrl+Alt+S Swap)
+│   ├── FaviconService.cs                # Background website domain favicon fetcher & local PNG/WPF cache
+│   ├── WindowWorkspaceService.cs        # Open top-level application window snapshot capture & WorkArea-safe restore
+│   └── UpdateService.cs                 # GitHub Releases auto-updater with SHA-256 verification & staged self-install
 ├── Views/
-│   └── DeskZoneWindow.xaml(.cs)# Translucent per-monitor Gray Box overlay windows
-├── documentation/              # Detailed User Guide, Architecture docs, and Mermaid/PNG diagrams
-├── App.xaml(.cs)               # Single-instance mutex, CLI router & System Tray context menu
-├── MainWindow.xaml(.cs)        # WPF visual editor, monitor preview canvas & rules manager
-├── Install-DesktopOrg.ps1      # Per-user installer script
-├── Uninstall-DesktopOrg.ps1    # Per-user uninstaller script
-└── LICENSE                     # MIT License
+│   ├── DeskZoneWindow.xaml(.cs)         # Per-monitor click-through Desktop Box overlay windows
+│   ├── LaptopDrawerBarWindow.xaml(.cs)  # Top-right dark-glass Roll-Up Drawer Bar (Apps / Files / Web / Portals)
+│   ├── PerspectiveGuideWindow.xaml(.cs) # Translucent ultrawide horizon guide & live scale % HUD while dragging
+│   └── SpotlightSearchWindow.xaml(.cs)  # Global keyboard-driven Instant Search Spotlight launcher
+├── documentation/                       # Detailed User Guide, Architecture docs, and Mermaid/PNG diagrams
+├── App.xaml(.cs)                        # Single-instance mutex, CLI router, global hotkeys & System Tray menu
+├── MainWindow.xaml(.cs)                 # WPF visual editor, monitor preview canvas, settings & (?) help tooltips
+├── Install-DesktopOrg.ps1               # Per-user installer script
+├── Uninstall-DesktopOrg.ps1             # Per-user uninstaller script
+└── LICENSE                              # MIT License
 ```
 
 ---

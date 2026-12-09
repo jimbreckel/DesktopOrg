@@ -339,7 +339,7 @@
                                           Checked="PerspectiveEnabledCheck_Changed"
                                           Unchecked="PerspectiveEnabledCheck_Changed"/>
                                 <Border Style="{StaticResource HelpCircleBadge}"
-                                        ToolTip="When switched ON, dragging any resizable application window into the Left or Right side perspective wings of your ultrawide monitor smoothly scales the window smaller and smaller as it approaches the outer bezel — and smoothly restores it back to 100% original size when dragged back toward the center.&#x0a;• The Windows Taskbar is never affected and all scaled windows respect the monitor's WorkArea.">
+                                        ToolTip="When switched ON, dragging any resizable application window into the Left or Right side perspective wings of your ultrawide monitor smoothly scales the window smaller and smaller as it approaches the outer bezel — and smoothly restores it back to 100% original size when dragged back toward the center.&#x0a;• Supports vertical auto-stacking when 2+ windows are parked in the same wing, and instant Wing ↔ Center swap (Ctrl+Alt+S).&#x0a;• The Windows Taskbar is never affected and all scaled windows respect the monitor's WorkArea.">
                                     <TextBlock Style="{StaticResource HelpCircleText}"/>
                                 </Border>
                             </StackPanel>
@@ -372,6 +372,8 @@
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
                                 <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
                                     <RowDefinition Height="Auto"/>
                                     <RowDefinition Height="Auto"/>
                                     <RowDefinition Height="Auto"/>
@@ -476,7 +478,7 @@
                                 </ComboBox>
 
                                 <!-- Row 4: Show Horizon Guides While Dragging -->
-                                <StackPanel Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,2,0,0">
+                                <StackPanel Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,2,0,6">
                                     <CheckBox x:Name="PerspectiveShowGuidesCheck"
                                               Content="Show translucent perspective wing guides &amp; live % badge while dragging a window"
                                               FontSize="12"
@@ -485,6 +487,50 @@
                                               Checked="PerspectiveOption_Changed"
                                               Unchecked="PerspectiveOption_Changed"/>
                                 </StackPanel>
+
+                                <!-- Row 5: Wing Auto-Stacking -->
+                                <StackPanel Grid.Row="5" Grid.Column="0" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,0,0,6">
+                                    <CheckBox x:Name="PerspectiveAutoStackCheck"
+                                              Content="Auto-stack multiple windows vertically inside the same Side Perspective wing"
+                                              FontSize="12"
+                                              Foreground="#374151"
+                                              VerticalContentAlignment="Center"
+                                              Checked="PerspectiveOption_Changed"
+                                              Unchecked="PerspectiveOption_Changed"/>
+                                    <Border Style="{StaticResource HelpCircleBadge}"
+                                            ToolTip="When 2 or more windows are parked in the same Left or Right perspective wing of an ultrawide monitor, DesktopOrg automatically tiles them vertically top-to-bottom inside that wing's WorkArea so they never overlap (and never touch the Taskbar).">
+                                        <TextBlock Style="{StaticResource HelpCircleText}"/>
+                                    </Border>
+                                </StackPanel>
+
+                                <!-- Row 6: Wing <-> Center Quick-Swap Hotkey -->
+                                <Grid Grid.Row="6" Grid.Column="0" Grid.ColumnSpan="2" Margin="0,0,0,2">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <CheckBox x:Name="PerspectiveCenterSwapCheck"
+                                                  Content="Enable Wing ↔ Center quick-swap hotkey (Ctrl+Alt+S)"
+                                                  FontSize="12"
+                                                  Foreground="#374151"
+                                                  VerticalContentAlignment="Center"
+                                                  Checked="PerspectiveOption_Changed"
+                                                  Unchecked="PerspectiveOption_Changed"/>
+                                        <Border Style="{StaticResource HelpCircleBadge}"
+                                                ToolTip="Press Ctrl+Alt+S (or click 'Swap Wing ↔ Center') to instantly promote a scaled side-wing window to 100% original size in the center focus area while parking the previous center window neatly in the vacated side wing.">
+                                            <TextBlock Style="{StaticResource HelpCircleText}"/>
+                                        </Border>
+                                    </StackPanel>
+                                    <Button x:Name="SwapPerspectiveCenterBtn"
+                                            Grid.Column="1"
+                                            Content="Swap Wing ↔ Center"
+                                            Style="{StaticResource OutlineButton}"
+                                            Padding="9,3"
+                                            FontSize="11"
+                                            Click="SwapPerspectiveCenterBtn_Click"
+                                            ToolTip="Promote active scaled wing window to 100% centered and park center window in the wing"/>
+                                </Grid>
                             </Grid>
                         </Expander>
                     </StackPanel>
@@ -573,13 +619,20 @@
                         <!-- Option 2: Collapsible Roll-Up Desktop Drawers -->
                         <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,0,0,8">
                             <StackPanel>
-                                <CheckBox x:Name="SmallRollUpDrawersCheck"
-                                          Content="2. Show collapsible Roll-Up Desktop Drawers (Apps / Files / Web Links by Domain)"
-                                          FontSize="12"
-                                          FontWeight="SemiBold"
-                                          Foreground="#111827"
-                                          Checked="SmallScreenOption_Changed"
-                                          Unchecked="SmallScreenOption_Changed"/>
+                                <StackPanel Orientation="Horizontal">
+                                    <CheckBox x:Name="SmallRollUpDrawersCheck"
+                                              Content="2. Show collapsible Roll-Up Desktop Drawers (Apps / Files / Web / Portals)"
+                                              FontSize="12"
+                                              FontWeight="SemiBold"
+                                              Foreground="#111827"
+                                              VerticalContentAlignment="Center"
+                                              Checked="SmallScreenOption_Changed"
+                                              Unchecked="SmallScreenOption_Changed"/>
+                                    <Border Style="{StaticResource HelpCircleBadge}"
+                                            ToolTip="Places a sleek dark-glass pill at the top-right of your laptop desktop with live searchable tabs for Apps, Files, Web Bookmarks (grouped by domain with real favicons), and Folder Portals, plus one-click Search (🔍), Pin (📌), and Hide Icons (👁) buttons.">
+                                        <TextBlock Style="{StaticResource HelpCircleText}"/>
+                                    </Border>
+                                </StackPanel>
                                 <WrapPanel Margin="20,6,0,0">
                                     <CheckBox x:Name="SmallDrawerHoverCheck"
                                               Content="Roll open on mouse hover"
@@ -665,6 +718,296 @@
                                             FontSize="11"
                                             Click="UnpackFilesNowBtn_Click"
                                             ToolTip="Move files from grouped subfolder(s) back onto the top-level Desktop"/>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Border>
+
+                <!-- SMART DESKTOP ENHANCEMENTS -->
+                <Border Style="{StaticResource CardBorder}" Padding="14,12" Background="#F8FAFC" BorderBrush="#BFDBFE" Margin="0,0,0,18">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,4">
+                            <TextBlock Text="Smart Desktop Enhancements"
+                                       FontSize="14.5"
+                                       FontWeight="Bold"
+                                       Foreground="#0F172A"
+                                       VerticalAlignment="Center"/>
+                            <Border Style="{StaticResource HelpCircleBadge}"
+                                    ToolTip="Productivity enhancements enabled by default and individually configurable:&#x0a;• Website Favicons: Real domain icons for .url bookmarks instead of generic browser icons.&#x0a;• Instant Search Spotlight (Ctrl+Alt+Space): Keyboard launcher across desktop apps, files, .url links, offline monitors, and Folder Portals.&#x0a;• Live Folder Portals: Access Downloads, GitHub Repos, or \\NAS shares without cluttering your OneDrive Desktop.&#x0a;• App Window Snapshots: Save &amp; auto-restore open application window positions per monitor setup.&#x0a;• Stale File Age Sweep: Auto-archive old untouched temporary/log files into Desktop\Desktop Archive.">
+                                <TextBlock Style="{StaticResource HelpCircleText}"/>
+                            </Border>
+                        </StackPanel>
+
+                        <TextBlock Text="All enhancements are enabled by default — toggle or customize any feature below."
+                                   FontSize="11.5"
+                                   Foreground="#475569"
+                                   Margin="0,0,0,10"/>
+
+                        <!-- Enhancement: Real Website Favicons -->
+                        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,0,0,8">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <CheckBox x:Name="EnableFaviconsCheck"
+                                              Content="Website Favicons for .url Bookmarks (Drawers, Spotlight &amp; Menus)"
+                                              FontSize="12"
+                                              FontWeight="SemiBold"
+                                              Foreground="#111827"
+                                              VerticalContentAlignment="Center"
+                                              Checked="EnhancementOption_Changed"
+                                              Unchecked="EnhancementOption_Changed"/>
+                                    <Border Style="{StaticResource HelpCircleBadge}"
+                                            ToolTip="Downloads and caches real website favicons (%LocalAppData%\DesktopOrg\favicons\) so your .url bookmarks show distinctive site icons in Roll-Up Drawers, Instant Search Spotlight, System Tray menus, and Desktop Right-Click menus.">
+                                        <TextBlock Style="{StaticResource HelpCircleText}"/>
+                                    </Border>
+                                </StackPanel>
+                                <Button x:Name="RefreshFaviconsBtn"
+                                        Grid.Column="1"
+                                        Content="Refresh Favicons"
+                                        Style="{StaticResource OutlineButton}"
+                                        Padding="8,3"
+                                        FontSize="11"
+                                        Click="RefreshFaviconsBtn_Click"
+                                        ToolTip="Fetch missing domain favicons in the background for all .url bookmarks"/>
+                            </Grid>
+                        </Border>
+
+                        <!-- Enhancement: Global Instant Search Spotlight -->
+                        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,0,0,8">
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <CheckBox x:Name="EnableGlobalSearchCheck"
+                                              Content="Global Instant Search Spotlight Launcher"
+                                              FontSize="12"
+                                              FontWeight="SemiBold"
+                                              Foreground="#111827"
+                                              VerticalContentAlignment="Center"
+                                              Checked="EnhancementOption_Changed"
+                                              Unchecked="EnhancementOption_Changed"/>
+                                    <Border Style="{StaticResource HelpCircleBadge}"
+                                            ToolTip="Press your Spotlight shortcut anywhere in Windows to open an instant fuzzy-search bar across all desktop apps, files, .url titles/domains, offline-monitor cached items, and Folder Portals. Use ↑/↓ to select, Enter to launch, or Esc to close.">
+                                        <TextBlock Style="{StaticResource HelpCircleText}"/>
+                                    </Border>
+                                </StackPanel>
+                                <Grid Margin="20,6,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="175"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="Global Shortcut:" FontSize="11.5" Foreground="#475569" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                    <ComboBox x:Name="GlobalSearchHotkeyCombo"
+                                              Grid.Column="1"
+                                              Padding="6,3"
+                                              FontSize="11.5"
+                                              SelectionChanged="EnhancementOption_Changed">
+                                        <ComboBoxItem Tag="Ctrl+Alt+Space" Content="Ctrl + Alt + Space"/>
+                                        <ComboBoxItem Tag="Ctrl+Shift+Space" Content="Ctrl + Shift + Space"/>
+                                        <ComboBoxItem Tag="Alt+Space" Content="Alt + Space"/>
+                                    </ComboBox>
+                                    <Button x:Name="OpenSpotlightNowBtn"
+                                            Grid.Column="3"
+                                            Content="🔍 Open Search"
+                                            Style="{StaticResource OutlineButton}"
+                                            Padding="10,3"
+                                            FontSize="11"
+                                            Click="OpenSpotlightNowBtn_Click"
+                                            ToolTip="Open the Instant Search Spotlight popup right now"/>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Enhancement: Live Folder Portals -->
+                        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,0,0,8">
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <CheckBox x:Name="EnableFolderPortalsCheck"
+                                              Content="Live Folder Portals (📂 Portals Drawer Tab, Search &amp; System Tray)"
+                                              FontSize="12"
+                                              FontWeight="SemiBold"
+                                              Foreground="#111827"
+                                              VerticalContentAlignment="Center"
+                                              Checked="EnhancementOption_Changed"
+                                              Unchecked="EnhancementOption_Changed"/>
+                                    <Border Style="{StaticResource HelpCircleBadge}"
+                                            ToolTip="Mirrors live external folders (such as Downloads, GitHub Repos, Documents, or \\NAS network shares) directly inside the Roll-Up Drawer Bar, Instant Search Spotlight, and System Tray menu without copying files onto your OneDrive-synced Desktop.">
+                                        <TextBlock Style="{StaticResource HelpCircleText}"/>
+                                    </Border>
+                                </StackPanel>
+
+                                <StackPanel x:Name="FolderPortalsListContainer" Margin="20,6,0,4"/>
+
+                                <Grid Margin="20,2,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="110"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="NewPortalTitleBox"
+                                             Grid.Column="0"
+                                             Text="Projects"
+                                             Padding="6,3"
+                                             FontSize="11.5"
+                                             Margin="0,0,6,0"
+                                             ToolTip="Display title for the new Folder Portal"/>
+                                    <TextBox x:Name="NewPortalPathBox"
+                                             Grid.Column="1"
+                                             Text=""
+                                             Padding="6,3"
+                                             FontSize="11.5"
+                                             Margin="0,0,6,0"
+                                             ToolTip="Full local or network folder path (e.g. C:\Users\...\Downloads or \\NAS\...)"/>
+                                    <Button Grid.Column="2"
+                                            Content="Browse..."
+                                            Style="{StaticResource OutlineButton}"
+                                            Padding="8,3"
+                                            FontSize="11"
+                                            Margin="0,0,6,0"
+                                            Click="BrowsePortalBtn_Click"
+                                            ToolTip="Pick a folder for the new portal"/>
+                                    <Button Grid.Column="3"
+                                            Content="+ Add"
+                                            Style="{StaticResource OutlineButton}"
+                                            Padding="8,3"
+                                            FontSize="11"
+                                            Click="AddPortalBtn_Click"
+                                            ToolTip="Add this folder as a live Folder Portal"/>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Enhancement: Multi-Monitor App Window Layout Snapshots -->
+                        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,0,0,8">
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <CheckBox x:Name="EnableWindowSnapshotsCheck"
+                                              Content="Multi-Monitor Open App Window Layout Snapshots"
+                                              FontSize="12"
+                                              FontWeight="SemiBold"
+                                              Foreground="#111827"
+                                              VerticalContentAlignment="Center"
+                                              Checked="EnhancementOption_Changed"
+                                              Unchecked="EnhancementOption_Changed"/>
+                                    <Border Style="{StaticResource HelpCircleBadge}"
+                                            ToolTip="Saves and restores the screen coordinates, dimensions, and maximized states of your open top-level application windows per monitor setup. Strictly respects every monitor's WorkArea so the Windows Taskbar is never covered.">
+                                        <TextBlock Style="{StaticResource HelpCircleText}"/>
+                                    </Border>
+                                </StackPanel>
+
+                                <CheckBox x:Name="AutoRestoreWindowsDockCheck"
+                                          Content="Auto-restore matching open app window positions when docking monitors"
+                                          FontSize="11.5"
+                                          Foreground="#475569"
+                                          Margin="20,5,0,6"
+                                          Checked="EnhancementOption_Changed"
+                                          Unchecked="EnhancementOption_Changed"/>
+
+                                <Grid Margin="20,0,0,4">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="NewWindowSnapshotNameBox"
+                                             Grid.Column="0"
+                                             Text="Current Open Apps"
+                                             Padding="6,3"
+                                             FontSize="11.5"
+                                             Margin="0,0,6,0"
+                                             ToolTip="Name for the open application window snapshot"/>
+                                    <Button Grid.Column="1"
+                                            Content="Save Open Windows"
+                                            Style="{StaticResource OutlineButton}"
+                                            Padding="9,3"
+                                            FontSize="11"
+                                            Click="SaveWindowSnapshotBtn_Click"
+                                            ToolTip="Capture positions of currently open application windows for this monitor setup"/>
+                                </Grid>
+
+                                <StackPanel x:Name="WindowSnapshotsListContainer" Margin="20,2,0,0"/>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Enhancement: Stale Desktop File Age Sweep -->
+                        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="10,8">
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <CheckBox x:Name="EnableAgeSweepCheck"
+                                              Content="Stale Desktop File 'Age Sweep' Hygiene Rule"
+                                              FontSize="12"
+                                              FontWeight="SemiBold"
+                                              Foreground="#111827"
+                                              VerticalContentAlignment="Center"
+                                              Checked="EnhancementOption_Changed"
+                                              Unchecked="EnhancementOption_Changed"/>
+                                    <Border Style="{StaticResource HelpCircleBadge}"
+                                            ToolTip="Automatically sweeps untouched top-level desktop files matching your configured extensions older than N days into a Desktop subfolder (default: Desktop\Desktop Archive, staying safely inside OneDrive). Never touches .lnk/.url shortcuts, folders, or active PDFs unless configured.">
+                                        <TextBlock Style="{StaticResource HelpCircleText}"/>
+                                    </Border>
+                                </StackPanel>
+
+                                <Grid Margin="20,6,0,5">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="52"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="Untouched Days:" FontSize="11.5" Foreground="#475569" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                    <TextBox x:Name="StaleDaysBox"
+                                             Grid.Column="1"
+                                             Text="30"
+                                             Padding="5,3"
+                                             FontSize="11.5"
+                                             Margin="0,0,12,0"
+                                             ToolTip="Minimum days since last modification before a matching file is archived"
+                                             LostFocus="StaleSweepBox_LostFocus"/>
+                                    <TextBlock Grid.Column="2" Text="Extensions:" FontSize="11.5" Foreground="#475569" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                    <TextBox x:Name="StaleExtensionsBox"
+                                             Grid.Column="3"
+                                             Text=".log;.tmp;.bak;.old"
+                                             Padding="6,3"
+                                             FontSize="11.5"
+                                             ToolTip="Semicolon-separated file extensions eligible for age sweep (.lnk and .url are always protected)"
+                                             LostFocus="StaleSweepBox_LostFocus"/>
+                                </Grid>
+
+                                <Grid Margin="20,0,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="Archive Folder:" FontSize="11.5" Foreground="#475569" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                    <TextBox x:Name="StaleFolderBox"
+                                             Grid.Column="1"
+                                             Text="Desktop Archive"
+                                             Padding="6,3"
+                                             FontSize="11.5"
+                                             Margin="0,0,8,0"
+                                             ToolTip="Subfolder name created right on your Desktop (stays inside OneDrive)"
+                                             LostFocus="StaleSweepBox_LostFocus"/>
+                                    <Button Grid.Column="2"
+                                            Content="Sweep Now"
+                                            Style="{StaticResource OutlineButton}"
+                                            Padding="8,3"
+                                            FontSize="11"
+                                            Margin="0,0,6,0"
+                                            Click="SweepStaleNowBtn_Click"
+                                            ToolTip="Archive matching stale desktop files right now"/>
+                                    <Button Grid.Column="3"
+                                            Content="Unpack Archive"
+                                            Style="{StaticResource OutlineButton}"
+                                            Padding="8,3"
+                                            FontSize="11"
+                                            Click="UnpackStaleNowBtn_Click"
+                                            ToolTip="Move archived files back onto the top-level Desktop"/>
                                 </Grid>
                             </StackPanel>
                         </Border>

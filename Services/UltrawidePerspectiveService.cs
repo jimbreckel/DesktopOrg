@@ -139,6 +139,12 @@ public sealed class UltrawidePerspectiveService : IDisposable
     [DllImport("user32.dll")]
     private static extern short GetAsyncKeyState(int vKey);
 
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr hWnd);
+
     #endregion
 
     private sealed class TrackedWindowInfo
@@ -149,6 +155,10 @@ public sealed class UltrawidePerspectiveService : IDisposable
         public int LastAppliedWidth { get; set; }
         public int LastAppliedHeight { get; set; }
         public double LastAppliedScale { get; set; } = 1.0;
+        public bool IsInLeftWing { get; set; }
+        public bool IsInRightWing { get; set; }
+        public string MonitorDeviceName { get; set; } = string.Empty;
+        public DateTime LastUpdatedUtc { get; set; } = DateTime.UtcNow;
         public bool IsCurrentlyScaled => LastAppliedScale < 0.99;
     }
 
@@ -615,13 +625,161 @@ public sealed class UltrawidePerspectiveService : IDisposable
                 tracked.LastAppliedWidth = finalW;
                 tracked.LastAppliedHeight = finalH;
                 tracked.LastAppliedScale = dropScale;
+                tracked.IsInLeftWing = inLeft;
+                tracked.IsInRightWing = inRight;
+                tracked.MonitorDeviceName = pMon.DeviceName;
+                tracked.LastUpdatedUtc = DateTime.UtcNow;
 
-                // Re-enforce 65ms later in case Windows 11 Edge-Snap briefly stretched the window to half-screen height on mouse-up
-                _ = ReEnforcePerspectiveDropAfterSnapAsync(hwnd, finalX, finalY, finalW, finalH, workH);
+                if (_service.State.Perspective.AutoStackSideWingWindows)
+                {
+                    StackWingWindowsVertically(pMon, inLeft);
+                }
+                else
+                {
+                    // Re-enforce 65ms later in case Windows 11 Edge-Snap briefly stretched the window to half-screen height on mouse-up
+                    _ = ReEnforcePerspectiveDropAfterSnapAsync(hwnd, finalX, finalY, finalW, finalH, workH);
+                }
+            }
+            else if (!inLeft && !inRight)
+            {
+                tracked.IsInLeftWing = false;
+                tracked.IsInRightWing = false;
+                tracked.LastUpdatedUtc = DateTime.UtcNow;
             }
         }
 
         ScaledWindowsChanged?.Invoke();
+    }
+
+    private void StackWingWindowsVertically(MonitorInfo mon, bool leftWing)
+    {
+        PruneClosedWindows();
+        var wingWindows = _trackedWindows.Values
+            .Where(w => w.IsCurrentlyScaled &&
+                        (leftWing ? w.IsInLeftWing : w.IsInRightWing) &&
+                        string.Equals(w.MonitorDeviceName, mon.DeviceName, StringComparison.OrdinalIgnoreCase) &&
+                        IsWindow(w.Hwnd) && IsWindowVisible(w.Hwnd) && !IsIconic(w.Hwnd) && !IsZoomed(w.Hwnd))
+            .Select(w =>
+            {
+                GetWindowRect(w.Hwnd, out RECT r);
+                return (Tracked: w, Rect: r);
+            })
+            .OrderBy(x => x.Rect.Top)
+            .ToList();
+
+        if (wingWindows.Count < 2)
+        {
+            if (wingWindows.Count == 1)
+            {
+                var single = wingWindows[0];
+                var (_, _, _, wh) = GetMonitorSafeWorkArea(mon);
+                _ = ReEnforcePerspectiveDropAfterSnapAsync(single.Tracked.Hwnd, single.Rect.Left, single.Rect.Top, single.Tracked.LastAppliedWidth, single.Tracked.LastAppliedHeight, wh);
+            }
+            return;
+        }
+
+        var (workX, workY, workW, workH) = GetMonitorSafeWorkArea(mon);
+        const int gapPx = 6;
+        int count = wingWindows.Count;
+        int slotHeight = Math.Max(MinWindowHeightPx, (workH - gapPx * (count + 1)) / count);
+
+        for (int i = 0; i < count; i++)
+        {
+            var entry = wingWindows[i];
+            int targetW = Math.Clamp(entry.Tracked.LastAppliedWidth, MinWindowWidthPx, workW);
+            int targetH = Math.Clamp(Math.Min(entry.Tracked.LastAppliedHeight, slotHeight), MinWindowHeightPx, slotHeight);
+            int targetY = workY + gapPx + i * (slotHeight + gapPx);
+            int targetX = leftWing
+                ? Math.Clamp(entry.Rect.Left, workX + 4, Math.Max(workX + 4, workX + workW / 2 - targetW))
+                : Math.Clamp(entry.Rect.Left, workX + workW / 2, Math.Max(workX + 4, workX + workW - targetW - 4));
+
+            SetWindowPos(
+                entry.Tracked.Hwnd,
+                IntPtr.Zero,
+                targetX,
+                targetY,
+                targetW,
+                targetH,
+                SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+
+            entry.Tracked.LastAppliedHeight = targetH;
+            _ = ReEnforcePerspectiveDropAfterSnapAsync(entry.Tracked.Hwnd, targetX, targetY, targetW, targetH, workH);
+        }
+    }
+
+    /// <summary>
+    /// Enhancement 1: Promotes the active (or most recent) scaled Side Wing window to 100% size
+    /// in the Center Focus Zone, and parks the current Center window into its vacated Side Wing slot!
+    /// </summary>
+    public bool SwapActiveWingWindowWithCenter()
+    {
+        PruneClosedWindows();
+        var scaledCandidates = _trackedWindows.Values
+            .Where(w => w.IsCurrentlyScaled && IsWindow(w.Hwnd) && IsWindowVisible(w.Hwnd) && !IsIconic(w.Hwnd))
+            .OrderByDescending(w => w.LastUpdatedUtc)
+            .ToList();
+
+        if (scaledCandidates.Count == 0)
+            return false;
+
+        IntPtr fg = GetForegroundWindow();
+        var wingWin = scaledCandidates.FirstOrDefault(w => w.Hwnd == fg) ?? scaledCandidates[0];
+        if (!GetWindowRect(wingWin.Hwnd, out RECT wingRect))
+            return false;
+
+        var allMonitors = DesktopInterop.GetMonitors();
+        var pMonitors = GetActivePerspectiveMonitors(allMonitors);
+        var mon = allMonitors.FirstOrDefault(m => string.Equals(m.DeviceName, wingWin.MonitorDeviceName, StringComparison.OrdinalIgnoreCase))
+                  ?? pMonitors.FirstOrDefault()
+                  ?? FindMonitorContainingPoint(wingRect.Left + wingRect.Width / 2, wingRect.Top + 24, allMonitors);
+
+        var (workX, workY, workW, workH) = GetMonitorSafeWorkArea(mon);
+        double wingScale = wingWin.LastAppliedScale;
+        bool wasLeft = wingWin.IsInLeftWing;
+
+        // Check if foreground window is a different eligible unscaled window in the Center Focus Zone of the same monitor
+        if (fg != IntPtr.Zero && fg != wingWin.Hwnd && IsEligibleApplicationWindow(fg) && !IsZoomed(fg) && GetWindowRect(fg, out RECT fgRect))
+        {
+            int fgCenterX = fgRect.Left + fgRect.Width / 2;
+            double zoneFrac = Math.Clamp(_service.State.Perspective.SideZoneWidthPercent, 10, 48) / 100.0;
+            int zonePx = (int)(workW * zoneFrac);
+            if (fgCenterX >= workX + zonePx && fgCenterX <= workX + workW - zonePx)
+            {
+                var centerTracked = EnsureBaseSizeRecorded(fg, fgRect);
+                int parkW = Math.Clamp((int)Math.Round(centerTracked.BaseWidth * wingScale), MinWindowWidthPx, workW);
+                int parkH = Math.Clamp((int)Math.Round(centerTracked.BaseHeight * wingScale), MinWindowHeightPx, workH);
+                int parkX = wasLeft ? workX + 8 : Math.Max(workX + 8, workX + workW - parkW - 8);
+                int parkY = Math.Clamp(wingRect.Top, workY + 4, Math.Max(workY + 4, workY + workH - parkH - 4));
+
+                SetWindowPos(fg, IntPtr.Zero, parkX, parkY, parkW, parkH, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+                centerTracked.LastAppliedWidth = parkW;
+                centerTracked.LastAppliedHeight = parkH;
+                centerTracked.LastAppliedScale = wingScale;
+                centerTracked.IsInLeftWing = wasLeft;
+                centerTracked.IsInRightWing = !wasLeft;
+                centerTracked.MonitorDeviceName = mon.DeviceName;
+                centerTracked.LastUpdatedUtc = DateTime.UtcNow;
+            }
+        }
+
+        // Promote wingWin to 100% size centered in the monitor's WorkArea
+        int promoteW = Math.Min(wingWin.BaseWidth, workW - 24);
+        int promoteH = Math.Min(wingWin.BaseHeight, workH - 24);
+        int promoteX = workX + (workW - promoteW) / 2;
+        int promoteY = workY + (workH - promoteH) / 2;
+
+        SetWindowPos(wingWin.Hwnd, IntPtr.Zero, promoteX, promoteY, promoteW, promoteH, SWP_NOZORDER | SWP_ASYNCWINDOWPOS);
+        SetForegroundWindow(wingWin.Hwnd);
+
+        wingWin.LastAppliedWidth = promoteW;
+        wingWin.LastAppliedHeight = promoteH;
+        wingWin.LastAppliedScale = 1.0;
+        wingWin.IsInLeftWing = false;
+        wingWin.IsInRightWing = false;
+        wingWin.LastUpdatedUtc = DateTime.UtcNow;
+
+        ScaledWindowsChanged?.Invoke();
+        return true;
     }
 
     private static async Task ReEnforcePerspectiveDropAfterSnapAsync(

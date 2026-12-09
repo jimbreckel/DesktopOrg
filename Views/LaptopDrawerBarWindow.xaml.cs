@@ -55,7 +55,7 @@ public partial class LaptopDrawerBarWindow : Window
     private List<DesktopIconItem> _files = new();
     private List<DesktopIconItem> _webLinks = new();
 
-    private string _activeTab = string.Empty; // "", "Apps", "Files", "Web"
+    private string _activeTab = string.Empty; // "", "Apps", "Files", "Web", "Portals"
     private bool _isPinned;
     private bool _hasUserDraggedPosition;
 
@@ -66,11 +66,25 @@ public partial class LaptopDrawerBarWindow : Window
         InitializeComponent();
         _service = service;
         SourceInitialized += OnSourceInitialized;
+        FaviconService.FaviconsUpdated += OnFaviconsUpdated;
+        Closed += (_, _) => FaviconService.FaviconsUpdated -= OnFaviconsUpdated;
         Loaded += (_, _) =>
         {
             PositionTopRightOnMonitor();
             RefreshDrawerContents();
         };
+    }
+
+    private void OnFaviconsUpdated()
+    {
+        Dispatcher.InvokeAsync(() =>
+        {
+            if (DrawerBodyBorder.Visibility == Visibility.Visible &&
+                (_activeTab == "Web" || _activeTab == "Portals"))
+            {
+                RebuildExpandedList();
+            }
+        });
     }
 
     private void OnSourceInitialized(object? sender, EventArgs e)
@@ -164,6 +178,21 @@ public partial class LaptopDrawerBarWindow : Window
         FilesTabBtn.Content = $"📁 Files ({_files.Count})";
         WebTabBtn.Content = $"🌐 Web ({_webLinks.Count})";
 
+        if (_service.State.Enhancements.EnableWebLinkFavicons && _webLinks.Count > 0)
+        {
+            FaviconService.PrefetchDomainsInBackground(_webLinks.Select(w => w.WebDomain));
+        }
+
+        _service.EnsureDefaultFolderPortals();
+        bool showPortals = _service.State.Enhancements.EnableFolderPortals;
+        int portalCount = _service.State.Enhancements.FolderPortals.Count(p => p.Enabled);
+        PortalsTabBtn.Visibility = showPortals ? Visibility.Visible : Visibility.Collapsed;
+        PortalsTabBtn.Content = $"📂 Portals ({portalCount})";
+        if (!showPortals && _activeTab == "Portals")
+        {
+            CollapseDrawer();
+        }
+
         UpdateHeaderButtonStyles();
 
         if (!string.IsNullOrEmpty(_activeTab))
@@ -177,6 +206,7 @@ public partial class LaptopDrawerBarWindow : Window
         StyleTabButton(AppsTabBtn, _activeTab == "Apps");
         StyleTabButton(FilesTabBtn, _activeTab == "Files");
         StyleTabButton(WebTabBtn, _activeTab == "Web");
+        StyleTabButton(PortalsTabBtn, _activeTab == "Portals");
 
         PinDrawerBtn.Background = _isPinned
             ? new SolidColorBrush(Color.FromRgb(0x1D, 0x4E, 0xD8))
@@ -241,6 +271,12 @@ public partial class LaptopDrawerBarWindow : Window
     {
         ItemsStackPanel.Children.Clear();
         string query = SearchFilterBox?.Text?.Trim() ?? string.Empty;
+
+        if (_activeTab == "Portals")
+        {
+            RebuildPortalsExpandedList(query);
+            return;
+        }
 
         List<DesktopIconItem> source = _activeTab switch
         {
@@ -317,6 +353,128 @@ public partial class LaptopDrawerBarWindow : Window
         {
             ItemsStackPanel.Children.Add(CreateLaunchRow(appItem, subtitle: appItem.IsSystemOrVirtual ? "System" : null));
         }
+    }
+
+    private void RebuildPortalsExpandedList(string query)
+    {
+        var portals = _service.State.Enhancements.FolderPortals.Where(p => p.Enabled).ToList();
+        if (portals.Count == 0)
+        {
+            ItemsStackPanel.Children.Add(new TextBlock
+            {
+                Text = "No active Folder Portals. Add or enable portals in DesktopOrg Settings.",
+                Foreground = new SolidColorBrush(Color.FromRgb(0x94, 0xA3, 0xB8)),
+                FontSize = 12,
+                Margin = new Thickness(6, 10, 6, 10)
+            });
+            return;
+        }
+
+        int renderedAny = 0;
+        foreach (var portal in portals)
+        {
+            var portalItems = _service.GetPortalItems(portal);
+            if (!string.IsNullOrWhiteSpace(query))
+            {
+                bool portalTitleMatches = portal.Title.Contains(query, StringComparison.OrdinalIgnoreCase);
+                if (!portalTitleMatches)
+                {
+                    portalItems = portalItems.Where(i =>
+                        i.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                        (!string.IsNullOrWhiteSpace(i.FilePath) && i.FilePath.Contains(query, StringComparison.OrdinalIgnoreCase)))
+                        .ToList();
+                }
+                if (portalItems.Count == 0 && !portalTitleMatches)
+                    continue;
+            }
+
+            renderedAny++;
+            ItemsStackPanel.Children.Add(CreatePortalSectionHeader(portal, portalItems.Count));
+
+            if (portalItems.Count == 0)
+            {
+                string emptyMsg = Directory.Exists(portal.FolderPath)
+                    ? "(Folder is currently empty)"
+                    : $"(Folder not reachable: {portal.FolderPath})";
+                ItemsStackPanel.Children.Add(new TextBlock
+                {
+                    Text = emptyMsg,
+                    Foreground = new SolidColorBrush(Color.FromRgb(0x64, 0x74, 0x8B)),
+                    FontSize = 11.5,
+                    Margin = new Thickness(8, 2, 8, 6)
+                });
+                continue;
+            }
+
+            foreach (var pItem in portalItems)
+            {
+                string sub = pItem.IsFolder
+                    ? "Folder"
+                    : (pItem.IsWebLink ? (pItem.WebDomain ?? "URL") : Path.GetExtension(pItem.FilePath ?? string.Empty).ToUpperInvariant());
+                ItemsStackPanel.Children.Add(CreateLaunchRow(pItem, sub));
+            }
+        }
+
+        if (renderedAny == 0)
+        {
+            ItemsStackPanel.Children.Add(new TextBlock
+            {
+                Text = $"No Folder Portal matches for \"{query}\".",
+                Foreground = new SolidColorBrush(Color.FromRgb(0x94, 0xA3, 0xB8)),
+                FontSize = 12,
+                Margin = new Thickness(6, 10, 6, 10)
+            });
+        }
+    }
+
+    private Border CreatePortalSectionHeader(FolderPortalConfig portal, int count)
+    {
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        var titleText = new TextBlock
+        {
+            Text = $"📂 {portal.Title} ({count})",
+            Foreground = new SolidColorBrush(Color.FromRgb(0x93, 0xC5, 0xFD)),
+            FontSize = 11,
+            FontWeight = FontWeights.Bold,
+            VerticalAlignment = VerticalAlignment.Center,
+            ToolTip = portal.FolderPath
+        };
+        Grid.SetColumn(titleText, 0);
+        grid.Children.Add(titleText);
+
+        var openLink = new TextBlock
+        {
+            Text = "Open Folder ↗",
+            Foreground = new SolidColorBrush(Color.FromRgb(0x38, 0xBD, 0xF8)),
+            FontSize = 10.5,
+            FontWeight = FontWeights.SemiBold,
+            Cursor = Cursors.Hand,
+            VerticalAlignment = VerticalAlignment.Center,
+            ToolTip = $"Open {portal.FolderPath} in File Explorer"
+        };
+        openLink.MouseLeftButtonUp += (_, e) =>
+        {
+            e.Handled = true;
+            if (!string.IsNullOrWhiteSpace(portal.FolderPath))
+            {
+                DesktopInterop.LaunchTarget(portal.FolderPath);
+                if (!_isPinned) CollapseDrawer();
+            }
+        };
+        Grid.SetColumn(openLink, 1);
+        grid.Children.Add(openLink);
+
+        return new Border
+        {
+            Background = new SolidColorBrush(Color.FromArgb(140, 0x1E, 0x29, 0x3B)),
+            CornerRadius = new CornerRadius(4),
+            Padding = new Thickness(8, 4, 8, 4),
+            Margin = new Thickness(0, 6, 0, 4),
+            Child = grid
+        };
     }
 
     private static Border CreateSectionHeader(string title)
@@ -414,6 +572,15 @@ public partial class LaptopDrawerBarWindow : Window
 
     private ImageSource? GetCachedIconImage(DesktopIconItem item)
     {
+        if (item.IsWebLink &&
+            _service.State.Enhancements.EnableWebLinkFavicons &&
+            !string.IsNullOrWhiteSpace(item.WebDomain))
+        {
+            var fav = FaviconService.TryGetCachedFaviconImageSource(item.WebDomain);
+            if (fav != null)
+                return fav;
+        }
+
         string key = DeskManagerService.GetIconKey(item);
         if (_iconImageCache.TryGetValue(key, out var cached))
             return cached;
@@ -461,10 +628,20 @@ public partial class LaptopDrawerBarWindow : Window
     private void AppsTabBtn_Click(object sender, RoutedEventArgs e) => SelectOrToggleTab("Apps");
     private void FilesTabBtn_Click(object sender, RoutedEventArgs e) => SelectOrToggleTab("Files");
     private void WebTabBtn_Click(object sender, RoutedEventArgs e) => SelectOrToggleTab("Web");
+    private void PortalsTabBtn_Click(object sender, RoutedEventArgs e) => SelectOrToggleTab("Portals");
 
     private void AppsTabBtn_MouseEnter(object sender, MouseEventArgs e) => SelectOrToggleTab("Apps", fromHover: true);
     private void FilesTabBtn_MouseEnter(object sender, MouseEventArgs e) => SelectOrToggleTab("Files", fromHover: true);
     private void WebTabBtn_MouseEnter(object sender, MouseEventArgs e) => SelectOrToggleTab("Web", fromHover: true);
+    private void PortalsTabBtn_MouseEnter(object sender, MouseEventArgs e) => SelectOrToggleTab("Portals", fromHover: true);
+
+    private void OpenSpotlightBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (Application.Current is App app)
+        {
+            app.OpenSpotlightSearch();
+        }
+    }
 
     private void PinDrawerBtn_Click(object sender, RoutedEventArgs e)
     {

@@ -118,6 +118,25 @@ public class DeskManagerService
             State.SystemArea.MigratedBorderOnlyBoxV2 = true;
             migrated = true;
         }
+        if (!State.Enhancements.MigratedDefaultsV1)
+        {
+            State.Perspective.Enabled = true;
+            State.Perspective.AutoStackSideWingWindows = true;
+            State.Perspective.EnableCenterSwapHotkey = true;
+
+            State.Enhancements.EnableWebLinkFavicons = true;
+            State.Enhancements.EnableGlobalSearchHotkey = true;
+            State.Enhancements.EnableFolderPortals = true;
+            State.Enhancements.EnableWindowLayoutSnapshots = true;
+            State.Enhancements.AutoRestoreWindowsOnDock = true;
+            State.Enhancements.EnableStaleFileAgeSweep = true;
+            State.Enhancements.MigratedDefaultsV1 = true;
+            migrated = true;
+        }
+        if (EnsureDefaultFolderPortals())
+        {
+            migrated = true;
+        }
         if (migrated)
         {
             SaveState();
@@ -410,6 +429,288 @@ public class DeskManagerService
             fileName,
             regexPattern,
             System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    }
+
+    public bool EnsureDefaultFolderPortals()
+    {
+        if (State.Enhancements.FolderPortals.Count > 0)
+            return false;
+
+        string userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        string downloads = Path.Combine(userProfile, "Downloads");
+        if (Directory.Exists(downloads))
+        {
+            State.Enhancements.FolderPortals.Add(new FolderPortalConfig
+            {
+                Title = "Downloads",
+                FolderPath = downloads,
+                MaxItems = 35,
+                SortBy = "Date Modified",
+                Enabled = true
+            });
+        }
+
+        string repoPers = Path.Combine(userProfile, "Repo_Pers", "github");
+        string fallbackDocs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+        if (Directory.Exists(repoPers))
+        {
+            State.Enhancements.FolderPortals.Add(new FolderPortalConfig
+            {
+                Title = "GitHub Repos",
+                FolderPath = repoPers,
+                MaxItems = 35,
+                SortBy = "Date Modified",
+                Enabled = true
+            });
+        }
+        else if (!string.IsNullOrWhiteSpace(fallbackDocs) && Directory.Exists(fallbackDocs))
+        {
+            State.Enhancements.FolderPortals.Add(new FolderPortalConfig
+            {
+                Title = "Documents",
+                FolderPath = fallbackDocs,
+                MaxItems = 35,
+                SortBy = "Date Modified",
+                Enabled = true
+            });
+        }
+
+        return State.Enhancements.FolderPortals.Count > 0;
+    }
+
+    public List<DesktopIconItem> GetPortalItems(FolderPortalConfig portal)
+    {
+        var items = new List<DesktopIconItem>();
+        if (portal == null || !portal.Enabled || string.IsNullOrWhiteSpace(portal.FolderPath) || !Directory.Exists(portal.FolderPath))
+            return items;
+
+        try
+        {
+            var entries = Directory.EnumerateFileSystemEntries(portal.FolderPath)
+                .Where(p =>
+                {
+                    string fn = Path.GetFileName(p);
+                    return !string.IsNullOrWhiteSpace(fn) &&
+                           !fn.StartsWith(".", StringComparison.Ordinal) &&
+                           !string.Equals(fn, "desktop.ini", StringComparison.OrdinalIgnoreCase);
+                })
+                .Select(p =>
+                {
+                    bool isDir = Directory.Exists(p);
+                    DateTime modified = isDir ? Directory.GetLastWriteTime(p) : File.GetLastWriteTime(p);
+                    return (FullPath: p, IsDir: isDir, Modified: modified, Name: Path.GetFileName(p));
+                });
+
+            entries = string.Equals(portal.SortBy, "Name (A-Z)", StringComparison.OrdinalIgnoreCase)
+                ? entries.OrderBy(e => e.IsDir ? 0 : 1).ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase)
+                : entries.OrderByDescending(e => e.Modified);
+
+            foreach (var entry in entries.Take(Math.Clamp(portal.MaxItems, 5, 150)))
+            {
+                string ext = entry.IsDir ? string.Empty : Path.GetExtension(entry.FullPath).ToLowerInvariant();
+                bool isUrl = !entry.IsDir && ext == ".url";
+                var (url, domain, host) = isUrl ? DesktopInterop.ExtractUrlAndDomain(entry.FullPath) : (null, null, null);
+
+                items.Add(new DesktopIconItem
+                {
+                    Name = entry.IsDir ? entry.Name : Path.GetFileNameWithoutExtension(entry.FullPath),
+                    ParsingName = entry.FullPath,
+                    FilePath = entry.FullPath,
+                    Category = $"Portal: {portal.Title}",
+                    IsFolder = entry.IsDir,
+                    IsWebLink = isUrl,
+                    IsShortcut = ext is ".lnk" or ".exe",
+                    TargetUrl = url,
+                    WebDomain = domain,
+                    WebHost = host
+                });
+            }
+        }
+        catch
+        {
+            // Ignore unreachable network/permission folders
+        }
+
+        return items;
+    }
+
+    public List<(DesktopIconItem Item, string SourceLabel)> GetAllSearchableSpotlightItems()
+    {
+        var results = new List<(DesktopIconItem Item, string SourceLabel)>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var cache in State.MonitorCaches.Values)
+        {
+            foreach (var ic in cache.AppShortcuts)
+            {
+                if (seen.Add(GetIconKey(ic)))
+                    results.Add((ic, "Desktop App"));
+            }
+            foreach (var ic in cache.FoldersAndFiles)
+            {
+                if (seen.Add(GetIconKey(ic)))
+                    results.Add((ic, ic.IsFolder ? "Desktop Folder" : "Desktop File"));
+            }
+            foreach (var ic in cache.WebLinks)
+            {
+                if (seen.Add(GetIconKey(ic)))
+                    results.Add((ic, !string.IsNullOrWhiteSpace(ic.WebDomain) ? ic.WebDomain : "Web Link"));
+            }
+        }
+
+        foreach (var area in State.CustomAreas)
+        {
+            foreach (var ic in area.CachedItems)
+            {
+                if (seen.Add(GetIconKey(ic)))
+                    results.Add((ic, $"Box: {area.Title}"));
+            }
+        }
+
+        if (results.Count == 0)
+        {
+            foreach (var ic in DesktopInterop.GetDesktopIcons())
+            {
+                if (seen.Add(GetIconKey(ic)))
+                    results.Add((ic, ic.IsWebLink ? (ic.WebDomain ?? "Web Link") : ic.Category));
+            }
+        }
+
+        if (State.Enhancements.EnableFolderPortals)
+        {
+            foreach (var portal in State.Enhancements.FolderPortals.Where(p => p.Enabled))
+            {
+                foreach (var pItem in GetPortalItems(portal))
+                {
+                    if (seen.Add(GetIconKey(pItem)))
+                        results.Add((pItem, $"Portal: {portal.Title}"));
+                }
+            }
+        }
+
+        return results;
+    }
+
+    /// <summary>
+    /// Enhancement 6: Moves top-level non-shortcut desktop files matching StaleFileExtensions
+    /// that haven't been modified in StaleFileDaysThreshold days into Desktop\StaleArchiveFolderName.
+    /// </summary>
+    public int SweepStaleDesktopFilesNow()
+    {
+        string userDesktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+        if (string.IsNullOrWhiteSpace(userDesktop) || !Directory.Exists(userDesktop))
+            return 0;
+
+        var enh = State.Enhancements;
+        int days = Math.Clamp(enh.StaleFileDaysThreshold, 1, 3650);
+        DateTime cutoff = DateTime.Now.AddDays(-days);
+
+        var exts = (enh.StaleFileExtensions ?? string.Empty)
+            .Split(new[] { ';', ',', ' ' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(e => e.StartsWith('.') ? e.ToLowerInvariant() : "." + e.ToLowerInvariant())
+            .Where(e => e is not ".lnk" and not ".url" and not ".appref-ms" and not ".ini")
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        if (exts.Count == 0) return 0;
+
+        string archiveFolder = string.Join("_", (string.IsNullOrWhiteSpace(enh.StaleArchiveFolderName) ? "Desktop Archive" : enh.StaleArchiveFolderName.Trim())
+            .Split(Path.GetInvalidFileNameChars(), StringSplitOptions.RemoveEmptyEntries));
+        if (string.IsNullOrWhiteSpace(archiveFolder)) archiveFolder = "Desktop Archive";
+
+        string destDir = Path.Combine(userDesktop, archiveFolder);
+        int swept = 0;
+
+        foreach (var file in Directory.GetFiles(userDesktop, "*", SearchOption.TopDirectoryOnly))
+        {
+            try
+            {
+                string ext = Path.GetExtension(file).ToLowerInvariant();
+                if (!exts.Contains(ext)) continue;
+
+                DateTime lastWrite = File.GetLastWriteTime(file);
+                if (lastWrite > cutoff) continue;
+
+                Directory.CreateDirectory(destDir);
+                string baseName = Path.GetFileNameWithoutExtension(file);
+                string destFile = Path.Combine(destDir, Path.GetFileName(file));
+                int suffix = 2;
+                while (File.Exists(destFile))
+                {
+                    destFile = Path.Combine(destDir, $"{baseName} ({suffix}){ext}");
+                    suffix++;
+                }
+
+                File.Move(file, destFile);
+                swept++;
+            }
+            catch
+            {
+                // Skip locked files
+            }
+        }
+
+        if (swept > 0)
+        {
+            DesktopInterop.RefreshDesktop();
+        }
+        return swept;
+    }
+
+    public int UnpackStaleArchiveFolderNow()
+    {
+        string userDesktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+        if (string.IsNullOrWhiteSpace(userDesktop) || !Directory.Exists(userDesktop))
+            return 0;
+
+        string archiveFolder = string.IsNullOrWhiteSpace(State.Enhancements.StaleArchiveFolderName)
+            ? "Desktop Archive"
+            : State.Enhancements.StaleArchiveFolderName.Trim();
+        string dirPath = Path.Combine(userDesktop, archiveFolder);
+        if (!Directory.Exists(dirPath)) return 0;
+
+        int unpacked = 0;
+        foreach (var file in Directory.GetFiles(dirPath, "*", SearchOption.TopDirectoryOnly))
+        {
+            try
+            {
+                string baseName = Path.GetFileNameWithoutExtension(file);
+                string ext = Path.GetExtension(file);
+                string dest = Path.Combine(userDesktop, Path.GetFileName(file));
+                int suffix = 2;
+                while (File.Exists(dest))
+                {
+                    dest = Path.Combine(userDesktop, $"{baseName} ({suffix}){ext}");
+                    suffix++;
+                }
+                File.Move(file, dest);
+                unpacked++;
+            }
+            catch
+            {
+                // Skip locked files
+            }
+        }
+
+        try
+        {
+            if (!Directory.EnumerateFileSystemEntries(dirPath).Any())
+                Directory.Delete(dirPath, false);
+        }
+        catch { }
+
+        if (unpacked > 0)
+        {
+            DesktopInterop.RefreshDesktop();
+        }
+        return unpacked;
+    }
+
+    public WindowWorkspaceSnapshot SaveCurrentWindowWorkspaceSnapshot(string? name = null)
+    {
+        var snap = WindowWorkspaceService.CaptureCurrentWindowSnapshot(name);
+        State.Enhancements.WindowSnapshots.Insert(0, snap);
+        SaveState();
+        return snap;
     }
 
     public MonitorInfo GetTargetMonitor()
@@ -1375,12 +1676,20 @@ public class DeskManagerService
             {
                 StackRepeatedDesktopFilesNow();
             }
+            if (State.Enhancements.EnableStaleFileAgeSweep)
+            {
+                SweepStaleDesktopFilesNow();
+            }
 
             CalibrateDesktopGrid();
             ReconcileMonitorBindings(monitors);
             var targetMonitor = GetTargetMonitor();
             string currentVd = DesktopInterop.GetCurrentVirtualDesktopId();
             var allDesktopIcons = DesktopInterop.GetDesktopIcons();
+            if (State.Enhancements.EnableWebLinkFavicons)
+            {
+                FaviconService.PrefetchDomainsInBackground(allDesktopIcons.Where(i => i.IsWebLink).Select(i => i.WebDomain));
+            }
 
             if (allDesktopIcons.Count == 0 || monitors.Count == 0)
             {
@@ -2365,14 +2674,27 @@ public class DeskManagerService
         bool isSmall = IsSmallScreenEnvironment(monitors);
         ReconcileMonitorBindings(monitors);
 
+        string currentSig = DesktopInterop.GetMonitorSignature();
+        if (State.Enhancements.EnableWindowLayoutSnapshots && State.Enhancements.AutoRestoreWindowsOnDock)
+        {
+            var matchingWinSnap = State.Enhancements.WindowSnapshots
+                .Where(w => w.AutoRestoreOnMonitorMatch &&
+                            DesktopInterop.AreMonitorSignaturesEquivalent(w.MonitorSignature, currentSig))
+                .OrderByDescending(w => w.SavedAt)
+                .FirstOrDefault();
+            if (matchingWinSnap != null)
+            {
+                WindowWorkspaceService.RestoreWindowSnapshot(matchingWinSnap);
+            }
+        }
+
         if (State.AutoRestoreOnDisplayChange &&
             !string.Equals(State.DisconnectedMonitorMode, "HideOfflineOnly", StringComparison.OrdinalIgnoreCase))
         {
-            string sig = DesktopInterop.GetMonitorSignature();
             var matching = State.Layouts
                 .Where(l => l.AutoRestoreOnMonitorMatch &&
                             !string.Equals(l.Name, "Initial Desktop Backup", StringComparison.OrdinalIgnoreCase) &&
-                            DesktopInterop.AreMonitorSignaturesEquivalent(l.MonitorSignature, sig))
+                            DesktopInterop.AreMonitorSignaturesEquivalent(l.MonitorSignature, currentSig))
                 .OrderByDescending(l => l.SavedAt)
                 .FirstOrDefault();
 
