@@ -441,7 +441,9 @@ public sealed class UltrawidePerspectiveService : IDisposable
             {
                 _dragGrabRatioX = Math.Clamp((double)(cursor.X - curRect.Left) / curRect.Width, 0.05, 0.95);
             }
-            EnsureBaseSizeRecorded(_activeDragHwnd, curRect, forceOverwriteBase: true);
+            // If this window was previously scaled by Side Perspectives before being maximized, keep its true 100% BaseWidth/BaseHeight!
+            bool alreadyTrackedScaled = _trackedWindows.TryGetValue(_activeDragHwnd, out var prev) && prev.IsCurrentlyScaled;
+            EnsureBaseSizeRecorded(_activeDragHwnd, curRect, forceOverwriteBase: !alreadyTrackedScaled);
         }
 
         // Distinguish window MOVE vs manual border RESIZE on the first frame of movement
@@ -576,8 +578,10 @@ public sealed class UltrawidePerspectiveService : IDisposable
 
         if (pMon != null && GetCursorPos(out POINT dropCursor))
         {
+            // Never interfere if the user dragged to the top edge of the monitor to Aero-Snap Maximize to full screen!
+            bool droppedAtTopMaximizeEdge = dropCursor.Y <= pMon.Y + 14;
             var (dropScale, inLeft, inRight) = ComputePerspectiveScaleForCursor(dropCursor.X, pMon);
-            if ((inLeft || inRight) && dropScale < 0.985 && !IsZoomed(hwnd))
+            if (!droppedAtTopMaximizeEdge && (inLeft || inRight) && dropScale < 0.985 && !IsZoomed(hwnd))
             {
                 var (workX, workY, workW, workH) = GetMonitorSafeWorkArea(pMon);
                 int finalW = Math.Clamp((int)Math.Round(tracked.BaseWidth * dropScale), MinWindowWidthPx, workW);
