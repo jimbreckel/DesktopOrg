@@ -1,0 +1,209 @@
+<Window x:Class="MyReDesk.Views.LaptopDrawerBarWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="DesktopOrgRollUpDrawers"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ShowInTaskbar="False"
+        Topmost="False"
+        ResizeMode="NoResize"
+        Width="448"
+        SizeToContent="Height"
+        Deactivated="Window_Deactivated"
+        MouseLeave="Window_MouseLeave">
+    <Window.Resources>
+        <Style x:Key="DrawerTabButton" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#E2E8F0"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bdr"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="6"
+                                Padding="9,5">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bdr" Property="Background" Value="#334155"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="IconPillButton" TargetType="Button">
+            <Setter Property="Background" Value="#1E293B"/>
+            <Setter Property="Foreground" Value="#CBD5E1"/>
+            <Setter Property="BorderBrush" Value="#475569"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bdr"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="6"
+                                Padding="7,4">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bdr" Property="Background" Value="#334155"/>
+                                <Setter TargetName="bdr" Property="BorderBrush" Value="#60A5FA"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <StackPanel Margin="4">
+        <!-- Compact Rolled-Up Pill Header Bar -->
+        <Border Background="#E60F172A"
+                BorderBrush="#8894A3B8"
+                BorderThickness="1.2"
+                CornerRadius="10"
+                Padding="8,5">
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="10" ShadowDepth="2" Opacity="0.35" Color="#000000"/>
+            </Border.Effect>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- Drag Handle -->
+                <Border Grid.Column="0"
+                        Background="Transparent"
+                        Cursor="SizeAll"
+                        Padding="4,2,6,2"
+                        ToolTip="Drag to reposition Roll-Up Drawer Bar on your desktop"
+                        MouseLeftButtonDown="DragGrip_MouseLeftButtonDown">
+                    <TextBlock Text="⋮⋮"
+                               Foreground="#94A3B8"
+                               FontSize="13"
+                               FontWeight="Bold"
+                               VerticalAlignment="Center"/>
+                </Border>
+
+                <!-- 3 Roll-Up Category Tabs -->
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="AppsTabBtn"
+                            Style="{StaticResource DrawerTabButton}"
+                            Content="Apps (0)"
+                            Margin="0,0,4,0"
+                            Click="AppsTabBtn_Click"
+                            MouseEnter="AppsTabBtn_MouseEnter"/>
+                    <Button x:Name="FilesTabBtn"
+                            Style="{StaticResource DrawerTabButton}"
+                            Content="Files (0)"
+                            Margin="0,0,4,0"
+                            Click="FilesTabBtn_Click"
+                            MouseEnter="FilesTabBtn_MouseEnter"/>
+                    <Button x:Name="WebTabBtn"
+                            Style="{StaticResource DrawerTabButton}"
+                            Content="Web (0)"
+                            Click="WebTabBtn_Click"
+                            MouseEnter="WebTabBtn_MouseEnter"/>
+                </StackPanel>
+
+                <!-- Right Action Buttons: Pin & Toggle Native Icons -->
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,0,0">
+                    <Button x:Name="PinDrawerBtn"
+                            Style="{StaticResource IconPillButton}"
+                            Content="📌"
+                            Margin="0,0,4,0"
+                            Click="PinDrawerBtn_Click"
+                            ToolTip="Pin expanded drawer open on desktop"/>
+                    <Button x:Name="ToggleIconsBtn"
+                            Style="{StaticResource IconPillButton}"
+                            Content="👁"
+                            Click="ToggleIconsBtn_Click"
+                            ToolTip="Quickly hide or show native Windows Desktop icons"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Rolled-Down Scrollable Drawer Panel -->
+        <Border x:Name="DrawerBodyBorder"
+                Visibility="Collapsed"
+                Background="#F00F172A"
+                BorderBrush="#8894A3B8"
+                BorderThickness="1.2"
+                CornerRadius="10"
+                Margin="0,5,0,0"
+                Padding="10,10,10,8">
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="14" ShadowDepth="4" Opacity="0.45" Color="#000000"/>
+            </Border.Effect>
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <!-- Search Filter Bar + Collapse Button -->
+                <Grid Grid.Row="0" Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <Border Grid.Column="0"
+                            Background="#1E293B"
+                            BorderBrush="#475569"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Padding="8,4">
+                        <Grid>
+                            <TextBlock x:Name="SearchPlaceholderText"
+                                       Text="Filter apps, files, or domains..."
+                                       Foreground="#64748B"
+                                       FontSize="12"
+                                       VerticalAlignment="Center"
+                                       IsHitTestVisible="False"/>
+                            <TextBox x:Name="SearchFilterBox"
+                                     Background="Transparent"
+                                     Foreground="#F8FAFC"
+                                     CaretBrush="#60A5FA"
+                                     BorderThickness="0"
+                                     FontSize="12"
+                                     TextChanged="SearchFilterBox_TextChanged"/>
+                        </Grid>
+                    </Border>
+                    <Button Grid.Column="1"
+                            Style="{StaticResource IconPillButton}"
+                            Content="▴ Roll Up"
+                            Margin="6,0,0,0"
+                            Padding="8,4"
+                            Click="CollapseDrawerBtn_Click"
+                            ToolTip="Roll drawer back up into compact pill"/>
+                </Grid>
+
+                <!-- Scrollable Items Container -->
+                <ScrollViewer Grid.Row="1"
+                              MaxHeight="430"
+                              VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel x:Name="ItemsStackPanel"/>
+                </ScrollViewer>
+            </Grid>
+        </Border>
+    </StackPanel>
+</Window>

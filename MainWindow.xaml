@@ -321,7 +321,7 @@
                 </Border>
 
                 <!-- ULTRAWIDE SIDE PERSPECTIVES -->
-                <Border Style="{StaticResource CardBorder}" Padding="14,12" Background="#F8FAFC" BorderBrush="#BFDBFE" Margin="0,0,0,18">
+                <Border Style="{StaticResource CardBorder}" Padding="14,12" Background="#F8FAFC" BorderBrush="#BFDBFE" Margin="0,0,0,14">
                     <StackPanel>
                         <Grid>
                             <Grid.ColumnDefinitions>
@@ -487,6 +487,187 @@
                                 </StackPanel>
                             </Grid>
                         </Expander>
+                    </StackPanel>
+                </Border>
+
+                <!-- SMALL SCREEN & LAPTOP MODE -->
+                <Border Style="{StaticResource CardBorder}" Padding="14,12" Background="#F8FAFC" BorderBrush="#BFDBFE" Margin="0,0,0,18">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="245"/>
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="Small Screen &amp; Laptop Mode"
+                                           FontSize="14.5"
+                                           FontWeight="Bold"
+                                           Foreground="#0F172A"
+                                           VerticalAlignment="Center"/>
+                                <Border Style="{StaticResource HelpCircleBadge}"
+                                        ToolTip="Automatically declutters crowded desktops when undocked on a single laptop screen (&lt; 2560px), and automatically reverts your normal icon size &amp; multi-monitor layout when you dock back to your ultrawide/desk setup.">
+                                    <TextBlock Style="{StaticResource HelpCircleText}"/>
+                                </Border>
+                            </StackPanel>
+
+                            <ComboBox x:Name="SmallScreenTriggerCombo"
+                                      Grid.Column="1"
+                                      Padding="7,4"
+                                      FontSize="11.5"
+                                      SelectionChanged="SmallScreenOption_Changed">
+                                <ComboBoxItem Tag="AutoSingleSmallScreen" Content="Auto on Laptop / Single Screen"/>
+                                <ComboBoxItem Tag="AlwaysOn" Content="Always Active (All Screens)"/>
+                                <ComboBoxItem Tag="Disabled" Content="Disabled"/>
+                            </ComboBox>
+                        </Grid>
+
+                        <TextBlock x:Name="SmallScreenStatusText"
+                                   Text="Auto-detects single laptop display (&lt; 2560px) and reverts automatically when docked."
+                                   FontSize="11.5"
+                                   Foreground="#1D4ED8"
+                                   FontWeight="SemiBold"
+                                   Margin="0,0,0,10"/>
+
+                        <!-- Option 1: Auto-Small Native Icons + Compact 0-Gap Grid -->
+                        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,0,0,8">
+                            <StackPanel>
+                                <CheckBox x:Name="SmallAutoIconsCheck"
+                                          Content="1. Auto-shrink native desktop icons on small screens (restores docked size automatically)"
+                                          FontSize="12"
+                                          FontWeight="SemiBold"
+                                          Foreground="#111827"
+                                          Checked="SmallScreenOption_Changed"
+                                          Unchecked="SmallScreenOption_Changed"/>
+                                <Grid Margin="20,6,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="155"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="Laptop Icon Size:" FontSize="11.5" Foreground="#475569" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                    <ComboBox x:Name="SmallIconSizeCombo"
+                                              Grid.Column="1"
+                                              Padding="6,3"
+                                              FontSize="11.5"
+                                              Margin="0,0,12,0"
+                                              SelectionChanged="SmallScreenOption_Changed">
+                                        <ComboBoxItem Tag="24" Content="24px (Extra Compact)"/>
+                                        <ComboBoxItem Tag="28" Content="28px (Compact)"/>
+                                        <ComboBoxItem Tag="32" Content="32px (Windows Small)"/>
+                                        <ComboBoxItem Tag="36" Content="36px (Medium-Small)"/>
+                                    </ComboBox>
+                                    <CheckBox x:Name="SmallZeroGapCheck"
+                                              Grid.Column="2"
+                                              Content="Compact 0-gap columns"
+                                              FontSize="11.5"
+                                              Foreground="#475569"
+                                              VerticalAlignment="Center"
+                                              ToolTip="Removes empty spacer columns on small screens so groups pack tightly on the left without stragglers"
+                                              Checked="SmallScreenOption_Changed"
+                                              Unchecked="SmallScreenOption_Changed"/>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Option 2: Collapsible Roll-Up Desktop Drawers -->
+                        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,0,0,8">
+                            <StackPanel>
+                                <CheckBox x:Name="SmallRollUpDrawersCheck"
+                                          Content="2. Show collapsible Roll-Up Desktop Drawers (Apps / Files / Web Links by Domain)"
+                                          FontSize="12"
+                                          FontWeight="SemiBold"
+                                          Foreground="#111827"
+                                          Checked="SmallScreenOption_Changed"
+                                          Unchecked="SmallScreenOption_Changed"/>
+                                <WrapPanel Margin="20,6,0,0">
+                                    <CheckBox x:Name="SmallDrawerHoverCheck"
+                                              Content="Roll open on mouse hover"
+                                              FontSize="11.5"
+                                              Foreground="#475569"
+                                              Margin="0,0,16,0"
+                                              Checked="SmallScreenOption_Changed"
+                                              Unchecked="SmallScreenOption_Changed"/>
+                                    <CheckBox x:Name="SmallAutoHideIconsCheck"
+                                              Content="Also auto-hide native desktop icons while drawers are active"
+                                              FontSize="11.5"
+                                              Foreground="#475569"
+                                              Checked="SmallScreenOption_Changed"
+                                              Unchecked="SmallScreenOption_Changed"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Option 3: Double-Click Empty Desktop to Hide / Show Icons -->
+                        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,0,0,8">
+                            <StackPanel Orientation="Horizontal">
+                                <CheckBox x:Name="SmallDoubleClickHideCheck"
+                                          Content="3. Double-click any empty spot on desktop wallpaper to hide / show all desktop icons"
+                                          FontSize="12"
+                                          FontWeight="SemiBold"
+                                          Foreground="#111827"
+                                          VerticalContentAlignment="Center"
+                                          Checked="SmallScreenOption_Changed"
+                                          Unchecked="SmallScreenOption_Changed"/>
+                                <Border Style="{StaticResource HelpCircleBadge}"
+                                        ToolTip="Fences-style quick peek: double-clicking an empty spot on your desktop wallpaper instantly hides all desktop icons; double-clicking empty wallpaper again brings them right back.">
+                                    <TextBlock Style="{StaticResource HelpCircleText}"/>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Option 4: Auto-Stack Repeated Desktop Files into Subfolders -->
+                        <Border Background="#FFFFFF" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="6" Padding="10,8">
+                            <StackPanel>
+                                <CheckBox x:Name="SmallAutoStackFilesCheck"
+                                          Content="4. Auto-group repeated desktop files into Desktop subfolders (e.g. sync_log* → Sync Logs)"
+                                          FontSize="12"
+                                          FontWeight="SemiBold"
+                                          Foreground="#111827"
+                                          Checked="SmallScreenOption_Changed"
+                                          Unchecked="SmallScreenOption_Changed"/>
+                                <Grid Margin="20,6,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="125"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="StackPatternBox"
+                                             Grid.Column="0"
+                                             Text="sync_log*"
+                                             Padding="6,3"
+                                             FontSize="11.5"
+                                             ToolTip="File wildcard pattern(s) separated by ; (never touches .lnk or .url shortcuts)"
+                                             LostFocus="StackRuleBox_LostFocus"/>
+                                    <TextBlock Grid.Column="1" Text="→" Foreground="#64748B" VerticalAlignment="Center" Margin="6,0"/>
+                                    <TextBox x:Name="StackFolderBox"
+                                             Grid.Column="2"
+                                             Text="Sync Logs"
+                                             Padding="6,3"
+                                             FontSize="11.5"
+                                             Margin="0,0,8,0"
+                                             ToolTip="Destination folder name created directly on your Desktop"
+                                             LostFocus="StackRuleBox_LostFocus"/>
+                                    <Button Grid.Column="3"
+                                            Content="Group Now"
+                                            Style="{StaticResource OutlineButton}"
+                                            Padding="8,3"
+                                            FontSize="11"
+                                            Margin="0,0,6,0"
+                                            Click="StackFilesNowBtn_Click"
+                                            ToolTip="Move matching repeated files on Desktop into the subfolder now"/>
+                                    <Button Grid.Column="4"
+                                            Content="Unpack"
+                                            Style="{StaticResource OutlineButton}"
+                                            Padding="8,3"
+                                            FontSize="11"
+                                            Click="UnpackFilesNowBtn_Click"
+                                            ToolTip="Move files from grouped subfolder(s) back onto the top-level Desktop"/>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
                 </Border>
 

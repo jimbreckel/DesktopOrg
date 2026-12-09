@@ -151,12 +151,12 @@ public class DeskManagerService
     public void CalibrateDesktopGrid()
     {
         var (spacingX, spacingY) = DesktopInterop.GetDesktopGridSpacing();
-        if (spacingX >= 48 && spacingY >= 48)
+        if (spacingX >= 40 && spacingY >= 40)
         {
-            State.CellWidthPx = Math.Clamp(spacingX, 64, 200);
-            State.CellHeightPx = Math.Clamp(spacingY, 64, 200);
+            State.CellWidthPx = Math.Clamp(spacingX, 44, 220);
+            State.CellHeightPx = Math.Clamp(spacingY, 44, 220);
         }
-        else if (State.CellWidthPx < 48 || State.CellHeightPx < 48)
+        else if (State.CellWidthPx < 44 || State.CellHeightPx < 44)
         {
             State.CellWidthPx = 76;
             State.CellHeightPx = 113;
@@ -176,9 +176,240 @@ public class DeskManagerService
         int usableW = Math.Max(600, mon.Width - State.GridOffsetX);
         int usableH = Math.Max(400, workH - State.GridOffsetY - (State.CellHeightPx / 3));
 
-        int cols = Math.Clamp(usableW / Math.Max(48, State.CellWidthPx), 8, 48);
-        int rows = Math.Clamp(usableH / Math.Max(48, State.CellHeightPx), 4, 24);
+        int cols = Math.Clamp(usableW / Math.Max(40, State.CellWidthPx), 8, 64);
+        int rows = Math.Clamp(usableH / Math.Max(40, State.CellHeightPx), 4, 32);
         return (cols, rows);
+    }
+
+    public bool IsSmallScreenEnvironment(List<MonitorInfo>? monitors = null)
+    {
+        string mode = State.SmallScreen.TriggerMode;
+        if (string.Equals(mode, "AlwaysOn", StringComparison.OrdinalIgnoreCase))
+            return true;
+        if (string.Equals(mode, "Disabled", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        monitors ??= DesktopInterop.GetMonitors();
+        if (monitors.Count != 1)
+            return false;
+
+        var m = monitors[0];
+        double aspect = m.Height > 0 ? (double)m.Width / m.Height : 1.77;
+        return m.Width < 2560 && aspect < 1.98;
+    }
+
+    /// <summary>
+    /// Applies Small Screen / Laptop Mode icon-size and native-icon visibility policies,
+    /// and automatically reverts them when docked back to a large/multi-monitor setup.
+    /// </summary>
+    public bool SyncSmallScreenEnvironmentPolicies(List<MonitorInfo>? monitors = null)
+    {
+        monitors ??= DesktopInterop.GetMonitors();
+        bool isSmall = IsSmallScreenEnvironment(monitors);
+        var ss = State.SmallScreen;
+        bool iconSizeChanged = false;
+
+        // Option 1: Auto-shrink native Windows desktop icons on small screens & restore when docked
+        if (isSmall && ss.AutoSmallIcons)
+        {
+            int curSize = DesktopInterop.GetDesktopIconSize();
+            int targetSmall = Math.Clamp(ss.SmallIconSizePx, 20, 44);
+            if (curSize > 0)
+            {
+                if (!ss.IsCurrentlyShrunkToSmall && curSize > targetSmall + 3)
+                {
+                    ss.DockedIconSizePx = curSize;
+                }
+
+                if (Math.Abs(curSize - targetSmall) > 2)
+                {
+                    if (DesktopInterop.SetDesktopIconSize(targetSmall))
+                    {
+                        ss.IsCurrentlyShrunkToSmall = true;
+                        CalibrateDesktopGrid();
+                        iconSizeChanged = true;
+                    }
+                }
+                else
+                {
+                    ss.IsCurrentlyShrunkToSmall = true;
+                }
+            }
+        }
+        else if ((!isSmall || !ss.AutoSmallIcons) && ss.IsCurrentlyShrunkToSmall)
+        {
+            int restoreSize = ss.DockedIconSizePx >= 36 ? ss.DockedIconSizePx : 48;
+            if (DesktopInterop.SetDesktopIconSize(restoreSize))
+            {
+                ss.IsCurrentlyShrunkToSmall = false;
+                CalibrateDesktopGrid();
+                iconSizeChanged = true;
+            }
+        }
+
+        // Option 2 sub-setting: Optionally auto-hide native icons while Roll-Up Drawers are active on small screens
+        if (isSmall && ss.ShowRollUpDrawers && ss.AutoHideNativeIconsWithDrawers)
+        {
+            if (DesktopInterop.AreDesktopIconsVisible())
+            {
+                DesktopInterop.SetDesktopIconsVisible(false);
+                ss.DidAutoHideNativeIcons = true;
+            }
+        }
+        else if (ss.DidAutoHideNativeIcons)
+        {
+            DesktopInterop.SetDesktopIconsVisible(true);
+            ss.DidAutoHideNativeIcons = false;
+        }
+
+        return iconSizeChanged;
+    }
+
+    /// <summary>
+    /// Option 4: Moves repeated top-level files on the user's Desktop matching enabled FileStackRules
+    /// (e.g. sync_log* -> Desktop\Sync Logs) into clean subfolders right on the Desktop.
+    /// Never moves .lnk / .url shortcuts or Public Desktop items.
+    /// </summary>
+    public int StackRepeatedDesktopFilesNow()
+    {
+        string userDesktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+        if (string.IsNullOrWhiteSpace(userDesktop) || !Directory.Exists(userDesktop))
+            return 0;
+
+        int totalMoved = 0;
+        var rules = State.SmallScreen.StackRules.Where(r => r.Enabled && !string.IsNullOrWhiteSpace(r.Pattern) && !string.IsNullOrWhiteSpace(r.TargetFolderName)).ToList();
+        if (rules.Count == 0) return 0;
+
+        var topFiles = Directory.GetFiles(userDesktop, "*", SearchOption.TopDirectoryOnly)
+            .Where(f =>
+            {
+                string ext = Path.GetExtension(f).ToLowerInvariant();
+                string fn = Path.GetFileName(f);
+                return ext is not ".lnk" and not ".url" and not ".appref-ms" and not ".ini" &&
+                       !fn.StartsWith(".", StringComparison.Ordinal);
+            })
+            .ToList();
+
+        var alreadyMoved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var rule in rules)
+        {
+            var patterns = rule.Pattern.Split(new[] { ';', ',' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (patterns.Length == 0) continue;
+
+            var matched = topFiles
+                .Where(f => !alreadyMoved.Contains(f) && patterns.Any(p => WildcardIsMatch(Path.GetFileName(f), p)))
+                .ToList();
+
+            if (matched.Count < Math.Max(2, rule.MinFileCount))
+                continue;
+
+            string safeFolder = string.Join("_", rule.TargetFolderName.Trim().Split(Path.GetInvalidFileNameChars(), StringSplitOptions.RemoveEmptyEntries));
+            if (string.IsNullOrWhiteSpace(safeFolder)) continue;
+
+            string destDir = Path.Combine(userDesktop, safeFolder);
+            Directory.CreateDirectory(destDir);
+
+            foreach (var srcFile in matched)
+            {
+                try
+                {
+                    string baseName = Path.GetFileNameWithoutExtension(srcFile);
+                    string ext = Path.GetExtension(srcFile);
+                    string destFile = Path.Combine(destDir, Path.GetFileName(srcFile));
+                    int suffix = 2;
+                    while (File.Exists(destFile))
+                    {
+                        destFile = Path.Combine(destDir, $"{baseName} ({suffix}){ext}");
+                        suffix++;
+                    }
+                    File.Move(srcFile, destFile);
+                    alreadyMoved.Add(srcFile);
+                    totalMoved++;
+                }
+                catch
+                {
+                    // Skip locked files safely
+                }
+            }
+        }
+
+        if (totalMoved > 0)
+        {
+            DesktopInterop.RefreshDesktop();
+        }
+        return totalMoved;
+    }
+
+    public int UnpackStackedDesktopFoldersNow()
+    {
+        string userDesktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+        if (string.IsNullOrWhiteSpace(userDesktop) || !Directory.Exists(userDesktop))
+            return 0;
+
+        int unpacked = 0;
+        var folderNames = State.SmallScreen.StackRules
+            .Select(r => r.TargetFolderName?.Trim() ?? string.Empty)
+            .Where(n => !string.IsNullOrWhiteSpace(n))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        foreach (var folderName in folderNames)
+        {
+            string dirPath = Path.Combine(userDesktop, folderName);
+            if (!Directory.Exists(dirPath)) continue;
+
+            foreach (var file in Directory.GetFiles(dirPath, "*", SearchOption.TopDirectoryOnly))
+            {
+                try
+                {
+                    string baseName = Path.GetFileNameWithoutExtension(file);
+                    string ext = Path.GetExtension(file);
+                    string dest = Path.Combine(userDesktop, Path.GetFileName(file));
+                    int suffix = 2;
+                    while (File.Exists(dest))
+                    {
+                        dest = Path.Combine(userDesktop, $"{baseName} ({suffix}){ext}");
+                        suffix++;
+                    }
+                    File.Move(file, dest);
+                    unpacked++;
+                }
+                catch
+                {
+                    // Skip locked files
+                }
+            }
+
+            try
+            {
+                if (!Directory.EnumerateFileSystemEntries(dirPath).Any())
+                {
+                    Directory.Delete(dirPath, false);
+                }
+            }
+            catch
+            {
+                // Ignore
+            }
+        }
+
+        if (unpacked > 0)
+        {
+            DesktopInterop.RefreshDesktop();
+        }
+        return unpacked;
+    }
+
+    private static bool WildcardIsMatch(string fileName, string pattern)
+    {
+        string regexPattern = "^" + System.Text.RegularExpressions.Regex.Escape(pattern)
+            .Replace("\\*", ".*")
+            .Replace("\\?", ".") + "$";
+        return System.Text.RegularExpressions.Regex.IsMatch(
+            fileName,
+            regexPattern,
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
     }
 
     public MonitorInfo GetTargetMonitor()
@@ -1137,9 +1368,15 @@ public class DeskManagerService
         try
         {
             CaptureUndoSnapshot();
-            CalibrateDesktopGrid();
 
             var monitors = DesktopInterop.GetMonitors();
+            SyncSmallScreenEnvironmentPolicies(monitors);
+            if (IsSmallScreenEnvironment(monitors) && State.SmallScreen.AutoStackRepeatedFiles)
+            {
+                StackRepeatedDesktopFilesNow();
+            }
+
+            CalibrateDesktopGrid();
             ReconcileMonitorBindings(monitors);
             var targetMonitor = GetTargetMonitor();
             string currentVd = DesktopInterop.GetCurrentVirtualDesktopId();
@@ -1539,7 +1776,8 @@ public class DeskManagerService
 
         if (settings.SeparateFilesAndShortcuts)
         {
-            int colGap = settings.LeaveEmptyColumnBetweenGroups ? 1 : 0;
+            bool isSmallCompact = IsSmallScreenEnvironment(monitors) && State.SmallScreen.CompactZeroGapColumns;
+            int colGap = (!isSmallCompact && settings.LeaveEmptyColumnBetweenGroups) ? 1 : 0;
 
             var shortcutsGroup = new List<DesktopIconItem>();
             if (settings.SystemIconsFirst)
@@ -1729,7 +1967,10 @@ public class DeskManagerService
             if (boundedColumnBlock && !string.Equals(direction, "Left to Right (Full Screen Width)", StringComparison.OrdinalIgnoreCase))
             {
                 int freeCellsFound = 0;
-                int minColsDesired = groupList.Count > 1 ? Math.Min(groupList.Count, 4) : 1;
+                bool isSmallCompact = IsSmallScreenEnvironment(monitors) && State.SmallScreen.CompactZeroGapColumns;
+                int minColsDesired = isSmallCompact
+                    ? 1
+                    : (groupList.Count > 1 ? Math.Min(groupList.Count, 4) : 1);
                 int colsCounted = 0;
                 targetMaxCol = startCol;
 
@@ -2119,7 +2360,10 @@ public class DeskManagerService
     /// </summary>
     public int TryAutoRestoreForCurrentMonitors()
     {
-        ReconcileMonitorBindings();
+        var monitors = DesktopInterop.GetMonitors();
+        bool iconSizeChanged = SyncSmallScreenEnvironmentPolicies(monitors);
+        bool isSmall = IsSmallScreenEnvironment(monitors);
+        ReconcileMonitorBindings(monitors);
 
         if (State.AutoRestoreOnDisplayChange &&
             !string.Equals(State.DisconnectedMonitorMode, "HideOfflineOnly", StringComparison.OrdinalIgnoreCase))
@@ -2132,10 +2376,16 @@ public class DeskManagerService
                 .OrderByDescending(l => l.SavedAt)
                 .FirstOrDefault();
 
-            if (matching != null)
+            if (matching != null && !iconSizeChanged)
             {
                 return RestoreLayout(matching, restoreAreasToo: true);
             }
+        }
+
+        // If we just entered Small Screen Mode (or icon size changed between Small <-> Docked), auto-organize cleanly for the new grid!
+        if (isSmall || iconSizeChanged)
+        {
+            return ApplyAndSaveChange();
         }
 
         // Fallback: keep all existing Gray Boxes (offline monitor boxes are hidden automatically by IsAreaActiveOnCurrentDisplayAndDesktop)

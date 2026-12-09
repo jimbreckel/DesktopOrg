@@ -261,6 +261,48 @@ public class PerspectiveSettings
     public bool ClampToWorkAreaOnDrop { get; set; } = true;
 }
 
+public class FileStackRule
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string Pattern { get; set; } = "sync_log*";
+    public string TargetFolderName { get; set; } = "Sync Logs";
+    public int MinFileCount { get; set; } = 3;
+    public bool Enabled { get; set; } = true;
+}
+
+public class SmallScreenSettings
+{
+    // Trigger mode:
+    // "AutoSingleSmallScreen" = Automatically active when on 1 display with width < 2560px (e.g. undocked laptop)
+    // "AlwaysOn"              = Force Small Screen Mode active on all setups
+    // "Disabled"              = Never activate Small Screen Mode automatically
+    public string TriggerMode { get; set; } = "AutoSingleSmallScreen";
+
+    // Option 1 (Enabled by default): Auto-shrink native Windows desktop icons & use compact 0-gap grid on small screens
+    public bool AutoSmallIcons { get; set; } = true;
+    public int SmallIconSizePx { get; set; } = 32;
+    public int DockedIconSizePx { get; set; } = 0; // 0 = auto-captured from current docked/large size before shrinking
+    public bool IsCurrentlyShrunkToSmall { get; set; } = false;
+    public bool CompactZeroGapColumns { get; set; } = true;
+
+    // Option 2 (Enabled by default): Collapsible / Scrollable Roll-Up Desktop Drawers on small screens
+    public bool ShowRollUpDrawers { get; set; } = true;
+    public bool ExpandDrawersOnHover { get; set; } = false;
+    public bool AutoHideNativeIconsWithDrawers { get; set; } = false;
+    public bool DidAutoHideNativeIcons { get; set; } = false;
+
+    // Option 3 (Configurable option, OFF by default): Double-click empty desktop wallpaper to toggle icons hidden/visible
+    public bool DoubleClickDesktopToToggleIcons { get; set; } = false;
+
+    // Option 4 (Configurable option, OFF by default): Auto-group / stack repeated desktop files into Desktop subfolders
+    public bool AutoStackRepeatedFiles { get; set; } = false;
+    public List<FileStackRule> StackRules { get; set; } = new()
+    {
+        new FileStackRule { Pattern = "sync_log*", TargetFolderName = "Sync Logs", MinFileCount = 3, Enabled = true },
+        new FileStackRule { Pattern = "*.epub;*.pdf", TargetFolderName = "eBooks & PDFs", MinFileCount = 4, Enabled = false }
+    };
+}
+
 public class AppState
 {
     public string ActiveProfileId { get; set; } = string.Empty;
@@ -303,6 +345,7 @@ public class AppState
 
     public SystemAreaSettings SystemArea { get; set; } = new();
     public PerspectiveSettings Perspective { get; set; } = new();
+    public SmallScreenSettings SmallScreen { get; set; } = new();
     public List<CustomAreaConfig> CustomAreas { get; set; } = new();
     public Dictionary<string, MonitorWorkspaceCache> MonitorCaches { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public List<IconLayout> Layouts { get; set; } = new();

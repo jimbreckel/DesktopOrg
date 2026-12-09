@@ -115,6 +115,12 @@ public static class DesktopInterop
     private static extern bool ScreenToClient(IntPtr hWnd, ref POINT lpPoint);
 
     [DllImport("user32.dll")]
+    private static extern IntPtr WindowFromPoint(POINT Point);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
+
+    [DllImport("user32.dll")]
     private static extern IntPtr GetWindowDpiAwarenessContext(IntPtr hWnd);
 
     [DllImport("user32.dll")]
@@ -264,6 +270,53 @@ public static class DesktopInterop
     }
 
     [ComImport]
+    [Guid("1AF3A467-214F-4298-908E-06B03E0B39F9")]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IFolderView2
+    {
+        // IFolderView base methods (14)
+        void GetCurrentViewMode(out uint pViewMode);
+        void SetCurrentViewMode(uint ViewMode);
+        void GetFolder(ref Guid riid, out IntPtr ppv);
+        void Item(int iItemIndex, out IntPtr ppidl);
+        void ItemCount(uint uFlags, out int pcItems);
+        void Items(uint uFlags, ref Guid riid, out IntPtr ppv);
+        void GetSelectionMarkedItem(out int piItem);
+        void GetFocusedItem(out int piItem);
+        void GetItemPosition(IntPtr pidl, out POINT ppt);
+        void GetSpacing(ref POINT ppt);
+        void GetDefaultSpacing(out POINT ppt);
+        [PreserveSig]
+        int GetAutoArrange();
+        void SelectItem(int iItem, uint dwFlags);
+        void SelectAndPositionItems(uint cidl, [MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 0)] IntPtr[] apidl, [MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 0)] POINT[] apt, uint dwFlags);
+
+        // IFolderView2 methods
+        void SetGroupBy(IntPtr key, bool fAscending);
+        void GetGroupBy(out IntPtr pkey, out bool pfAscending);
+        void SetViewProperty(IntPtr pidl, IntPtr propkey, IntPtr propvar);
+        void GetViewProperty(IntPtr pidl, IntPtr propkey, out IntPtr ppropvar);
+        void SetTileViewProperties(IntPtr pidl, [MarshalAs(UnmanagedType.LPWStr)] string propList);
+        void SetExtendedTileViewProperties(IntPtr pidl, [MarshalAs(UnmanagedType.LPWStr)] string propList);
+        void SetText(int iType, [MarshalAs(UnmanagedType.LPWStr)] string pwszText);
+        void SetCurrentFolderFlags(uint dwMask, uint dwFlags);
+        void GetCurrentFolderFlags(out uint pdwFlags);
+        void GetSortColumnCount(out int pcColumns);
+        void SetSortColumns(IntPtr rgSortColumns, int cColumns);
+        void GetSortColumns(IntPtr rgSortColumns, int cColumns);
+        void GetItem(int iItem, ref Guid riid, out IntPtr ppv);
+        void GetVisibleItem(int iStart, bool fPrevious, out int piItem);
+        void GetSelectedItem(int iStart, out int piItem);
+        void GetSelection(bool fNoneImpliesFolder, out IntPtr ppsia);
+        void GetSelectionState(IntPtr pidl, out uint pdwFlags);
+        void InvokeVerbOnSelection([MarshalAs(UnmanagedType.LPWStr)] string pszVerb);
+        [PreserveSig]
+        int SetViewModeAndIconSize(int uViewMode, int iImageSize);
+        [PreserveSig]
+        int GetViewModeAndIconSize(out int puViewMode, out int piImageSize);
+    }
+
+    [ComImport]
     [Guid("000214E6-0000-0000-C000-000000000046")]
     [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IShellFolder
@@ -371,12 +424,133 @@ public static class DesktopInterop
             long spacing = SendMessage(listView, LVM_GETITEMSPACING, IntPtr.Zero, IntPtr.Zero).ToInt64();
             int cx = (int)(spacing & 0xFFFF);
             int cy = (int)((spacing >> 16) & 0xFFFF);
-            if (cx >= 48 && cy >= 48 && cx <= 300 && cy <= 300)
+            if (cx >= 36 && cy >= 36 && cx <= 300 && cy <= 300)
             {
                 return (cx, cy);
             }
         }
         return (0, 0);
+    }
+
+    public static int GetDesktopIconSize()
+    {
+        int iconSize = 0;
+        var staThread = new Thread(() =>
+        {
+            try
+            {
+                var fv2 = TryGetDesktopFolderView2();
+                if (fv2 != null && fv2.GetViewModeAndIconSize(out _, out int size) == 0 && size >= 16 && size <= 256)
+                {
+                    iconSize = size;
+                }
+            }
+            catch
+            {
+                iconSize = 0;
+            }
+        });
+        staThread.SetApartmentState(ApartmentState.STA);
+        staThread.Start();
+        staThread.Join(2000);
+        return iconSize;
+    }
+
+    public static bool SetDesktopIconSize(int targetSizePx)
+    {
+        int clamped = Math.Clamp(targetSizePx, 16, 256);
+        bool ok = false;
+        var staThread = new Thread(() =>
+        {
+            try
+            {
+                var fv2 = TryGetDesktopFolderView2();
+                if (fv2 != null)
+                {
+                    int viewMode = 1; // FVM_ICON
+                    fv2.GetViewModeAndIconSize(out int curMode, out _);
+                    if (curMode > 0) viewMode = curMode;
+                    int hr = fv2.SetViewModeAndIconSize(viewMode, clamped);
+                    ok = hr == 0;
+                }
+            }
+            catch
+            {
+                ok = false;
+            }
+        });
+        staThread.SetApartmentState(ApartmentState.STA);
+        staThread.Start();
+        staThread.Join(2500);
+
+        if (ok)
+        {
+            // Give Explorer SysListView32 a brief moment to recalculate LVM_GETITEMSPACING
+            Thread.Sleep(140);
+        }
+        return ok;
+    }
+
+    private static IFolderView2? TryGetDesktopFolderView2()
+    {
+        var shellWindowsType = Type.GetTypeFromCLSID(CLSID_ShellWindows);
+        if (shellWindowsType == null) return null;
+        var shellWindowsObj = Activator.CreateInstance(shellWindowsType);
+        if (shellWindowsObj is not IShellWindows shellWindows) return null;
+
+        object loc = new();
+        object root = new();
+        object disp = shellWindows.FindWindowSW(ref loc, ref root, SWC_DESKTOP, out _, SWFO_NEEDDISPATCH);
+        if (disp is not IServiceProvider sp) return null;
+
+        Guid sidTop = SID_STopLevelBrowser;
+        Guid iidBrowser = IID_IShellBrowser;
+        if (sp.QueryService(ref sidTop, ref iidBrowser, out object browserObj) != 0 || browserObj is not IShellBrowser browser)
+            return null;
+
+        browser.QueryActiveShellView(out object viewObj);
+        return viewObj as IFolderView2;
+    }
+
+    public static bool IsPointOnEmptyDesktopWallpaper(int screenX, int screenY, IEnumerable<DesktopIconItem>? cachedIcons = null, int cellW = 76, int cellH = 100)
+    {
+        POINT pt = new() { X = screenX, Y = screenY };
+        IntPtr hitHwnd = WindowFromPoint(pt);
+        if (hitHwnd == IntPtr.Zero) return false;
+
+        var (defView, listView) = GetDesktopHandles();
+        bool isDesktopSurface = hitHwnd == listView || hitHwnd == defView;
+        if (!isDesktopSurface)
+        {
+            var sb = new StringBuilder(64);
+            GetClassName(hitHwnd, sb, sb.Capacity);
+            string cls = sb.ToString();
+            isDesktopSurface = cls is "SysListView32" or "SHELLDLL_DefView" or "Progman" or "WorkerW";
+        }
+        if (!isDesktopSurface) return false;
+
+        // If desktop icons are currently hidden, any click on the desktop wallpaper is empty space!
+        if (!AreDesktopIconsVisible())
+            return true;
+
+        // Check that the click is not on top of any desktop icon's cell rect
+        var monitors = GetMonitors();
+        int rawMinX = monitors.Count > 0 ? monitors.Min(m => m.X) : 0;
+        int rawMinY = monitors.Count > 0 ? monitors.Min(m => m.Y) : 0;
+        int lvX = screenX - rawMinX;
+        int lvY = screenY - rawMinY;
+
+        var iconsToCheck = cachedIcons ?? GetDesktopIcons();
+        foreach (var ic in iconsToCheck)
+        {
+            if (lvX >= ic.X - 10 && lvX <= ic.X + Math.Max(64, cellW) &&
+                lvY >= ic.Y - 4 && lvY <= ic.Y + Math.Max(64, cellH))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     public static void RefreshDesktop()
