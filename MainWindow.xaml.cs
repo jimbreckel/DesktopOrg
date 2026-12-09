@@ -1629,14 +1629,16 @@ public partial class MainWindow : Window
         var activeMons = _perspectiveService?.GetActivePerspectiveMonitors() ?? new List<MonitorInfo>();
         string monDesc = activeMons.Count > 0
             ? string.Join(", ", activeMons.Select(m => m.FriendlyName))
-            : "No monitor detected";
+            : "Standby (no 21:9 / 32:9 ultrawide connected — pick a specific monitor below to test on a standard screen)";
 
         int scaledCount = _perspectiveService?.ScaledWindowCount ?? 0;
         string scaledSuffix = scaledCount > 0 ? $" • {scaledCount} window(s) currently scaled" : string.Empty;
 
         PerspectiveDetectedInfoText.Text = pCfg.Enabled
-            ? $"Active on: {monDesc} • Wings: {pCfg.SideZoneWidthPercent}% each side (100% → {pCfg.MinScalePercent}%){scaledSuffix}"
-            : $"Target when switched ON: {monDesc} • Taskbar is never affected.";
+            ? (activeMons.Count > 0
+                ? $"Active on: {monDesc} • Wings: {pCfg.SideZoneWidthPercent}% each side (100% → {pCfg.MinScalePercent}%){scaledSuffix}"
+                : $"Enabled ({monDesc})")
+            : $"Target when switched ON: {monDesc}";
 
         if (RestorePerspectiveWindowsBtn != null)
         {

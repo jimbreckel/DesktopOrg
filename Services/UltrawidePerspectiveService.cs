@@ -255,17 +255,9 @@ public sealed class UltrawidePerspectiveService : IDisposable
             return match != null ? new List<MonitorInfo> { match } : new List<MonitorInfo>();
         }
 
-        // Default: Auto-detect ultrawide monitors (aspect ratio >= 2.0, e.g. 21:9 3440x1440, 32:9 5120x1440)
-        var ultrawides = allMonitors.Where(IsUltrawideMonitor).ToList();
-        if (ultrawides.Count > 0)
-            return ultrawides;
-
-        // Fallback if user switches Side Perspectives ON without a >=2.0 monitor: apply to widest/primary monitor
-        var widest = allMonitors
-            .OrderByDescending(m => (double)m.Width / Math.Max(1, m.Height))
-            .ThenByDescending(m => m.Width)
-            .FirstOrDefault();
-        return widest != null ? new List<MonitorInfo> { widest } : new List<MonitorInfo>();
+        // Default: Auto-detect ultrawide monitors ONLY (aspect ratio >= 1.98, e.g. 21:9 3440x1440, 32:9 5120x1440).
+        // When undocked on a standard 16:9 / 16:10 display, returns empty (automatic standby) unless user selects SpecificMonitor.
+        return allMonitors.Where(IsUltrawideMonitor).ToList();
     }
 
     public static bool IsUltrawideMonitor(MonitorInfo mon)
